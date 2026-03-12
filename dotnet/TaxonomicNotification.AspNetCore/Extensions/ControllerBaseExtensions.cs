@@ -43,7 +43,7 @@ public static class ControllerBaseExtensions
     /// internals (database names, stack traces, configuration) in production, but should provide
     /// rich debugging information in non-production environments.
     ///
-    /// Exception content (ContentCanonical = "business-response.content.exception") is stripped
+    /// Exception content (ContentCanonical = "com.company/business-response/content/exception") is stripped
     /// from production HTTP responses. Full details remain available in logs via ILogger/middleware.
     /// </remarks>
     public static IActionResult ToActionResult(

@@ -88,7 +88,7 @@ namespace TaxonomicNotification
 
 		public sealed class RecordNotFoundContent
 		{
-			public static string Canonical => "business-response.content.record-not-found";
+			public static string Canonical => "com.company/business-response/content/record-not-found";
 
 			public string RecordType { get; set; } = null!;
 
@@ -97,7 +97,7 @@ namespace TaxonomicNotification
 
 		public sealed class ExceptionContent
 		{
-			public static string Canonical => "business-response.content.exception";
+			public static string Canonical => "com.company/business-response/content/exception";
 
 			public string ExceptionType { get; set; } = null!;
 

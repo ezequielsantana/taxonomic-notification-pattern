@@ -252,7 +252,7 @@ The `ToActionResult` overload with `IServiceProvider` applies disclosure control
         "stackTrace": "at PayrollService.DeleteEmployee() in PayrollService.cs:line 45...",
         "innerException": "Timeout expired from server 'db-prod-02.internal'"
     },
-    "contentCanonical": "business-response.content.exception"
+    "contentCanonical": "com.company/business-response/content/exception"
 }
 ```
 
@@ -558,9 +558,9 @@ This repository is a **demo/reference implementation** of the pattern, not evide
 
 ## Key Insight
 
-Fowler solved *"how do I collect errors without throwing?"*
+Fowler's Notification pattern addresses *"how do I collect errors without throwing?"*
 
-The Taxonomic Notification solves *"how do I classify, route, and observe domain outcomes at scale?"*
+Taxonomic Notification builds on that foundation and explores *"how can domain outcomes be classified, routed, and observed more consistently at scale?"*
 
 The observability gains aren't incidental — they're a natural consequence of having a classification system that's richer than a severity level.
 
