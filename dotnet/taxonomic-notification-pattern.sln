@@ -1,0 +1,69 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.5.2.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaxonomicNotification", "TaxonomicNotification\TaxonomicNotification.csproj", "{A345BA4A-B2DF-5B05-270C-A8E8A10C5CBD}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Payroll", "Payroll", "{B1C2D3E4-F5A6-7890-ABCD-EF1234567890}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Payroll", "Payroll\Payroll\Payroll.csproj", "{C1D2E3F4-A5B6-7890-ABCD-EF1234567001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Payroll.DataAccess", "Payroll\Payroll.DataAccess\Payroll.DataAccess.csproj", "{C1D2E3F4-A5B6-7890-ABCD-EF1234567002}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Payroll.AspNetCore", "Payroll\Payroll.AspNetCore\Payroll.AspNetCore.csproj", "{C1D2E3F4-A5B6-7890-ABCD-EF1234567003}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PayrollApi", "PayrollApi\PayrollApi.csproj", "{C1D2E3F4-A5B6-7890-ABCD-EF1234567004}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaxonomicNotification.AspNetCore", "TaxonomicNotification.AspNetCore\TaxonomicNotification.AspNetCore.csproj", "{A345BA4A-B2DF-5B05-270C-A8E8A10C5005}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Payroll.Tests", "Payroll\Payroll.Tests\Payroll.Tests.csproj", "{C1D2E3F4-A5B6-7890-ABCD-EF1234567005}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A345BA4A-B2DF-5B05-270C-A8E8A10C5CBD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A345BA4A-B2DF-5B05-270C-A8E8A10C5CBD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A345BA4A-B2DF-5B05-270C-A8E8A10C5CBD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A345BA4A-B2DF-5B05-270C-A8E8A10C5CBD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567003}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567004}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A345BA4A-B2DF-5B05-270C-A8E8A10C5005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A345BA4A-B2DF-5B05-270C-A8E8A10C5005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A345BA4A-B2DF-5B05-270C-A8E8A10C5005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A345BA4A-B2DF-5B05-270C-A8E8A10C5005}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567005}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567001} = {B1C2D3E4-F5A6-7890-ABCD-EF1234567890}
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567002} = {B1C2D3E4-F5A6-7890-ABCD-EF1234567890}
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567003} = {B1C2D3E4-F5A6-7890-ABCD-EF1234567890}
+		{C1D2E3F4-A5B6-7890-ABCD-EF1234567005} = {B1C2D3E4-F5A6-7890-ABCD-EF1234567890}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {22466259-6C2A-40C9-82BE-7308933FF5CA}
+	EndGlobalSection
+EndGlobal

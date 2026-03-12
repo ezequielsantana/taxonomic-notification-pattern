@@ -1,0 +1,86 @@
+# Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# Visual Studio cache/options
+.vs/
+.vscode/
+
+# Visual Studio Code user settings
+*.code-workspace
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+*.rider
+
+# User-specific files
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Jetbrains IDE specific files
+.idea/**/workspace.xml
+.idea/**/tasks.xml
+.idea/**/usage.statistics.xml
+.idea/**/dictionaries
+.idea/**/shelf
+
+# Test results
+TestResults/
+*.trx
+*.coverage
+
+# NuGet Packages
+*.nupkg
+*.snupkg
+*.nuget.props
+*.nuget.targets
+
+# NuGet package directory
+**/packages/
+.nuget/
+
+# dotnet user-secrets
+secrets.json
+
+# Diagnostic reports
+*.diagsession
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# OS-specific
+.env
+.env.local
+
+# Miscellaneous
+*.swp
+*.swo
+*~
+
+# Private local drafts
+PLoP-Style Pattern Paper.md
+EDITORIAL-VERDICT.md
+PROPOSED-REVISION.md

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Payroll\Payroll.AspNetCore\Payroll.AspNetCore.csproj" />
+    <ProjectReference Include="..\Payroll\Payroll\Payroll.csproj" />
+    <ProjectReference Include="..\TaxonomicNotification.AspNetCore\TaxonomicNotification.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>
