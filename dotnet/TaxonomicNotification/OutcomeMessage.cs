@@ -28,7 +28,7 @@ namespace TaxonomicNotification
 		}
 
 		/// <summary>
-		/// Creates a OutcomeMessage instance with the specified parameters.
+		/// Creates an OutcomeMessage instance with the specified parameters.
 		/// </summary>
 		/// <param name="taxonomy"></param>
 		/// <param name="englishText"></param>

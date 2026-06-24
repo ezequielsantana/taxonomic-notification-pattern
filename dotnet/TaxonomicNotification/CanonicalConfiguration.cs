@@ -7,6 +7,7 @@ namespace TaxonomicNotification;
 /// </summary>
 public static class CanonicalConfiguration
 {
+    private static readonly object SyncRoot = new();
     private static string _organizationPrefix = "com.company";
 
     /// <summary>
@@ -16,13 +17,22 @@ public static class CanonicalConfiguration
     /// </summary>
     public static string OrganizationPrefix
     {
-        get => _organizationPrefix;
+        get
+        {
+            lock (SyncRoot)
+            {
+                return _organizationPrefix;
+            }
+        }
         set
         {
             if (string.IsNullOrWhiteSpace(value))
                 throw new ArgumentException(
                     "Organization prefix must be non-empty.", nameof(value));
-            _organizationPrefix = value;
+            lock (SyncRoot)
+            {
+                _organizationPrefix = value;
+            }
         }
     }
 }

@@ -55,7 +55,7 @@ namespace TaxonomicNotification
 		}
 
 		/// <summary>
-		/// Creates a OutcomeEnvelope for an exception.
+		/// Creates an OutcomeEnvelope for an exception.
 		/// Exception details are stored in Content for logging and development environments.
 		/// Use ToActionResult with disclosure control to strip these details from production HTTP responses.
 		/// </summary>

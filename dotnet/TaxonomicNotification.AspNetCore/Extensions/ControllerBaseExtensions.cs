@@ -74,7 +74,7 @@ public static class ControllerBaseExtensions
     }
 
     /// <summary>
-    /// Applies disclosure control to a <see cref="OutcomeEnvelope"/> for production.
+    /// Applies disclosure control to an <see cref="OutcomeEnvelope"/> for production.
     /// Removes exception details (Content and ContentCanonical) from HTTP responses
     /// when the content represents exception diagnostics.
     /// Full details remain available in structured logs via ILogger/middleware.
