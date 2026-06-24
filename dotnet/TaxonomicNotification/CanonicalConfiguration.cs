@@ -4,6 +4,8 @@ namespace TaxonomicNotification;
 /// Process-wide configuration for canonical identity construction.
 /// Set once at application startup (e.g., in Program.cs) before any
 /// outcome messages are created.
+/// The default value ("com.company") is for demos and should be replaced
+/// at the composition root in real deployments.
 /// </summary>
 public static class CanonicalConfiguration
 {

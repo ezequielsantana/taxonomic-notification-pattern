@@ -35,7 +35,7 @@ namespace TaxonomicNotification
 		/// <param name="contextCanonicalPrefix">bounded-context prefix to be added after the organization prefix, always following a kebab case format</param>
 		/// <param name="canonicalSuffix">suffix to be added, always following a kebab case format</param>
 		/// <param name="convertCanonicalSuffixToKebabCase">indicates whether the canonical suffix should be converted to kebab case</param>
-		/// <param name="organizationPrefix">optional organization prefix override for this call; when omitted, <see cref="CanonicalConfiguration.OrganizationPrefix"/> is used</param>
+		/// <param name="organizationPrefix">Optional organization prefix override for this call; when omitted, <see cref="CanonicalConfiguration.OrganizationPrefix"/> is used</param>
 		/// <returns></returns>
 		public static OutcomeMessage From(
 			TaxonomyItem taxonomy,
