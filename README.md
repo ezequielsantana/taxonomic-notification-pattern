@@ -85,16 +85,16 @@ OutcomeEnvelope                // the notification envelope
            │ classifies
            ▼
 ┌──────────────────────┐
-│   OutcomeMessage    │
+│   OutcomeMessage     │
 │                      │
 │  Canonical           │
 │  Text                │
-│  TaxonomyPath         │
+│  TaxonomyPath        │
 └──────────┬───────────┘
            │ contained in
            ▼
 ┌──────────────────────┐
-│   OutcomeEnvelope   │
+│   OutcomeEnvelope    │
 │                      │
 │  Canonical           │
 │  Message             │
