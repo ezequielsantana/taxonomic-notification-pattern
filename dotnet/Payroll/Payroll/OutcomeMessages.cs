@@ -2,9 +2,9 @@ using TaxonomicNotification;
 
 namespace Domain.Payroll;
 
-public static class BusinessMessages
+public static class OutcomeMessages
 {
-	public static readonly BusinessMessage EmployeeNotFound = BusinessMessage.From(
+	public static readonly OutcomeMessage EmployeeNotFound = OutcomeMessage.From(
 		TaxonomicClassification.RecordNotFound,
 		"Employee not found",
 		"payroll",
@@ -12,7 +12,7 @@ public static class BusinessMessages
 		true
 	);
 
-	public static readonly BusinessMessage PayslipNotFound = BusinessMessage.From(
+	public static readonly OutcomeMessage PayslipNotFound = OutcomeMessage.From(
 		TaxonomicClassification.RecordNotFound,
 		"Payslip not found",
 		"payroll",
@@ -20,7 +20,7 @@ public static class BusinessMessages
 		true
 	);
 
-	public static readonly BusinessMessage PayPeriodAlreadyClosed = BusinessMessage.From(
+	public static readonly OutcomeMessage PayPeriodAlreadyClosed = OutcomeMessage.From(
 		TaxonomicClassification.ValidationError,
 		"The pay period has already been closed and cannot accept new payslips",
 		"payroll",
@@ -28,7 +28,7 @@ public static class BusinessMessages
 		true
 	);
 
-	public static readonly BusinessMessage DuplicatePayslip = BusinessMessage.From(
+	public static readonly OutcomeMessage DuplicatePayslip = OutcomeMessage.From(
 		TaxonomicClassification.ValidationError,
 		"A payslip already exists for this employee in the specified pay period",
 		"payroll",
@@ -36,7 +36,7 @@ public static class BusinessMessages
 		true
 	);
 
-	public static readonly BusinessMessage SalaryBelowMinimumWage = BusinessMessage.From(
+	public static readonly OutcomeMessage SalaryBelowMinimumWage = OutcomeMessage.From(
 		TaxonomicClassification.Warning,
 		"The employee's salary is below the minimum wage threshold",
 		"payroll",
@@ -44,7 +44,7 @@ public static class BusinessMessages
 		true
 	);
 
-	public static readonly BusinessMessage PayslipProcessed = BusinessMessage.From(
+	public static readonly OutcomeMessage PayslipProcessed = OutcomeMessage.From(
 		TaxonomicClassification.Success,
 		"Payslip processed successfully",
 		"payroll",

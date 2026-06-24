@@ -9,7 +9,7 @@ builder.Services.AddPayrollServices(builder.Configuration);
 
 var app = builder.Build();
 
-app.UseBusinessResponseLogging();
+app.UseOutcomeEnvelopeLogging();
 app.MapControllers();
 
 app.Run();

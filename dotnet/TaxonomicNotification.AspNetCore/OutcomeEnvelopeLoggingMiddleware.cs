@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace TaxonomicNotification.AspNetCore;
 
-public class BusinessResponseLoggingMiddleware
+public class OutcomeEnvelopeLoggingMiddleware
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -12,9 +12,9 @@ public class BusinessResponseLoggingMiddleware
     };
 
     private readonly RequestDelegate _next;
-    private readonly ILogger<BusinessResponseLoggingMiddleware> _logger;
+    private readonly ILogger<OutcomeEnvelopeLoggingMiddleware> _logger;
 
-    public BusinessResponseLoggingMiddleware(RequestDelegate next, ILogger<BusinessResponseLoggingMiddleware> logger)
+    public OutcomeEnvelopeLoggingMiddleware(RequestDelegate next, ILogger<OutcomeEnvelopeLoggingMiddleware> logger)
     {
         _next = next;
         _logger = logger;
@@ -35,19 +35,19 @@ public class BusinessResponseLoggingMiddleware
         {
             try
             {
-                var response = await JsonSerializer.DeserializeAsync<BusinessResponseDto>(memoryStream, JsonOptions);
+                var response = await JsonSerializer.DeserializeAsync<OutcomeEnvelopeDto>(memoryStream, JsonOptions);
 
                 if (response?.Canonical is not null && response.Message?.TaxonomyPath is not null)
                 {
                     using (_logger.BeginScope(new Dictionary<string, object>
                     {
-                        ["BusinessResponse.Canonical"] = response.Canonical,
-                        ["BusinessResponse.TaxonomyPath"] = response.Message.TaxonomyPath,
-                        ["BusinessResponse.MessageCanonical"] = response.Message.Canonical ?? "",
+                        ["OutcomeEnvelope.Canonical"] = response.Canonical,
+                        ["OutcomeEnvelope.TaxonomyPath"] = response.Message.TaxonomyPath,
+                        ["OutcomeEnvelope.MessageCanonical"] = response.Message.Canonical ?? "",
                     }))
                     {
                         _logger.LogInformation(
-                            "Business response: {TaxonomyPath} — {MessageCanonical}",
+                            "Outcome envelope: {TaxonomyPath} — {MessageCanonical}",
                             response.Message.TaxonomyPath,
                             response.Message.Canonical);
                     }
@@ -55,7 +55,7 @@ public class BusinessResponseLoggingMiddleware
             }
             catch (JsonException)
             {
-                // Response body is not a BusinessResponse — no enrichment needed
+                // Response body is not an OutcomeEnvelope — no enrichment needed
             }
 
             memoryStream.Seek(0, SeekOrigin.Begin);
@@ -64,13 +64,13 @@ public class BusinessResponseLoggingMiddleware
         await memoryStream.CopyToAsync(originalBodyStream);
     }
 
-    private sealed class BusinessResponseDto
+    private sealed class OutcomeEnvelopeDto
     {
         public string? Canonical { get; set; }
-        public BusinessMessageDto? Message { get; set; }
+        public OutcomeMessageDto? Message { get; set; }
     }
 
-    private sealed class BusinessMessageDto
+    private sealed class OutcomeMessageDto
     {
         public string? Canonical { get; set; }
         public string? TaxonomyPath { get; set; }

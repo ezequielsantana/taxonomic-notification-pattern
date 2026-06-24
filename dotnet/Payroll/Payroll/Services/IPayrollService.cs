@@ -11,7 +11,7 @@ public interface IPayrollService
         decimal salary,
         CancellationToken cancellationToken = default);
 
-    Task<(bool Success, BusinessResponse? Response)> ProcessPayslipAsync(
+    Task<(bool Success, OutcomeEnvelope? Response)> ProcessPayslipAsync(
         Guid employeeId,
         DateOnly payPeriodStart,
         DateOnly payPeriodEnd,
@@ -21,5 +21,5 @@ public interface IPayrollService
         Guid employeeId,
         DateOnly payPeriodStart,
         DateOnly payPeriodEnd,
-        [NotNullWhen(false)] out BusinessResponse? businessResponse);
+        [NotNullWhen(false)] out OutcomeEnvelope? outcomeEnvelope);
 }

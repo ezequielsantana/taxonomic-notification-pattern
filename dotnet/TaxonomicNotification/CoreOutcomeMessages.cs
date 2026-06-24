@@ -1,8 +1,8 @@
 namespace TaxonomicNotification;
 
-public static class CoreBusinessMessages
+public static class CoreOutcomeMessages
 {
-	public static readonly BusinessMessage Exception = BusinessMessage.From(
+	public static readonly OutcomeMessage Exception = OutcomeMessage.From(
 		TaxonomicClassification.Error,
 		"An unexpected error occurred",
 		"core",
