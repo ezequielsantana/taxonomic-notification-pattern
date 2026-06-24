@@ -38,7 +38,7 @@ public class PayrollService : IPayrollService
         return employee.Id;
     }
 
-    public async Task<(bool Success, BusinessResponse? Response)> ProcessPayslipAsync(
+    public async Task<(bool Success, OutcomeEnvelope? Response)> ProcessPayslipAsync(
         Guid employeeId,
         DateOnly payPeriodStart,
         DateOnly payPeriodEnd,
@@ -49,8 +49,8 @@ public class PayrollService : IPayrollService
 
         if (employee is null)
         {
-            return (false, BusinessResponse.RecordNotFound(
-                BusinessMessages.EmployeeNotFound,
+            return (false, OutcomeEnvelope.RecordNotFound(
+                OutcomeMessages.EmployeeNotFound,
                 "employee",
                 employeeId));
         }
@@ -63,14 +63,14 @@ public class PayrollService : IPayrollService
 
         if (duplicateExists)
         {
-            return (false, BusinessResponse.From(BusinessMessages.DuplicatePayslip));
+            return (false, OutcomeEnvelope.From(OutcomeMessages.DuplicatePayslip));
         }
 
-        var secondaryMessages = new List<BusinessMessage>();
+        var secondaryMessages = new List<OutcomeMessage>();
 
         if (employee.Salary < MinimumWageThreshold)
         {
-            secondaryMessages.Add(BusinessMessages.SalaryBelowMinimumWage);
+            secondaryMessages.Add(OutcomeMessages.SalaryBelowMinimumWage);
         }
 
         var payslip = new Payslip
@@ -87,7 +87,7 @@ public class PayrollService : IPayrollService
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         return (true, secondaryMessages.Count > 0
-            ? BusinessResponse.From(BusinessMessages.PayslipProcessed, secondaryMessages)
+            ? OutcomeEnvelope.From(OutcomeMessages.PayslipProcessed, secondaryMessages)
             : null);
     }
 
@@ -95,14 +95,14 @@ public class PayrollService : IPayrollService
         Guid employeeId,
         DateOnly payPeriodStart,
         DateOnly payPeriodEnd,
-        [NotNullWhen(false)] out BusinessResponse? businessResponse)
+        [NotNullWhen(false)] out OutcomeEnvelope? outcomeEnvelope)
     {
         var employee = _dbContext.Employees.FirstOrDefault(e => e.Id == employeeId);
 
         if (employee is null)
         {
-            businessResponse = BusinessResponse.RecordNotFound(
-                BusinessMessages.EmployeeNotFound, "employee", employeeId);
+            outcomeEnvelope = OutcomeEnvelope.RecordNotFound(
+                OutcomeMessages.EmployeeNotFound, "employee", employeeId);
             return false;
         }
 
@@ -113,7 +113,7 @@ public class PayrollService : IPayrollService
 
         if (duplicateExists)
         {
-            businessResponse = BusinessResponse.From(BusinessMessages.DuplicatePayslip);
+            outcomeEnvelope = OutcomeEnvelope.From(OutcomeMessages.DuplicatePayslip);
             return false;
         }
 
@@ -130,7 +130,7 @@ public class PayrollService : IPayrollService
         _dbContext.Payslips.Add(payslip);
         _dbContext.SaveChanges();
 
-        businessResponse = null;
+        outcomeEnvelope = null;
         return true;
     }
 }

@@ -8,7 +8,7 @@ namespace TaxonomicNotification.AspNetCore.Extensions;
 public static class ControllerBaseExtensions
 {
     /// <summary>
-    /// Maps a <see cref="BusinessResponse"/> to an appropriate <see cref="IActionResult"/>
+    /// Maps a <see cref="OutcomeEnvelope"/> to an appropriate <see cref="IActionResult"/>
     /// using default taxonomy-to-HTTP-status mappings:
     /// <list type="bullet">
     ///   <item><description>RecordNotFound → 404 NotFound</description></item>
@@ -17,7 +17,7 @@ public static class ControllerBaseExtensions
     ///   <item><description>Error (fallback) → 422 UnprocessableEntity</description></item>
     /// </list>
     /// </summary>
-    public static IActionResult ToActionResult(this ControllerBase controller, BusinessResponse response)
+    public static IActionResult ToActionResult(this ControllerBase controller, OutcomeEnvelope response)
     {
         var taxonomyPath = response.Message.TaxonomyPath;
 
@@ -34,7 +34,7 @@ public static class ControllerBaseExtensions
     }
 
     /// <summary>
-    /// Maps a <see cref="BusinessResponse"/> to an appropriate <see cref="IActionResult"/>,
+    /// Maps a <see cref="OutcomeEnvelope"/> to an appropriate <see cref="IActionResult"/>,
     /// applying environment-aware disclosure control: development/test environments receive
     /// full diagnostic details, production environments receive only information safe for callers.
     /// </summary>
@@ -43,12 +43,12 @@ public static class ControllerBaseExtensions
     /// internals (database names, stack traces, configuration) in production, but should provide
     /// rich debugging information in non-production environments.
     ///
-    /// Exception content (ContentCanonical = "com.company/business-response/content/exception") is stripped
+    /// Exception content (ContentCanonical = "com.company/outcome-envelope/content/exception") is stripped
     /// from production HTTP responses. Full details remain available in logs via ILogger/middleware.
     /// </remarks>
     public static IActionResult ToActionResult(
         this ControllerBase controller,
-        BusinessResponse response,
+        OutcomeEnvelope response,
         IServiceProvider serviceProvider)
     {
         var environment = serviceProvider.GetRequiredService<IHostEnvironment>();
@@ -74,14 +74,14 @@ public static class ControllerBaseExtensions
     }
 
     /// <summary>
-    /// Applies disclosure control to a <see cref="BusinessResponse"/> for production.
+    /// Applies disclosure control to a <see cref="OutcomeEnvelope"/> for production.
     /// Removes exception details (Content and ContentCanonical) from HTTP responses
     /// when the content represents exception diagnostics.
     /// Full details remain available in structured logs via ILogger/middleware.
     /// </summary>
-    private static void ApplyDisclosureControl(BusinessResponse response)
+    private static void ApplyDisclosureControl(OutcomeEnvelope response)
     {
-        if (response.ContentCanonical == BusinessResponse.ExceptionContent.Canonical)
+        if (response.ContentCanonical == OutcomeEnvelope.ExceptionContent.Canonical)
         {
             response.Content = null;
             response.ContentCanonical = null;

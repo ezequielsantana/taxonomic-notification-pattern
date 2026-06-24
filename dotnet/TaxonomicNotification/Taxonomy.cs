@@ -1,6 +1,6 @@
 namespace TaxonomicNotification
 {
-    public abstract class TaxononyItemBase
+    public abstract class TaxonomyItemBase
     {
         public string SuperClass { get; set; } = null!;
 
@@ -29,53 +29,53 @@ namespace TaxonomicNotification
         }
     }
 
-    public class TaxononyItem : TaxononyItemBase
+    public class TaxonomyItem : TaxonomyItemBase
     {
     }
 
     public static class TaxonomicClassification
     {
-        public static readonly TaxononyItem Success = new TaxononyItem()
+        public static readonly TaxonomyItem Success = new TaxonomyItem()
         {
             Class = "success",
         };
 
-        public static readonly TaxononyItem Error = new TaxononyItem()
+        public static readonly TaxonomyItem Error = new TaxonomyItem()
         {
             Class = "error",
         };
 
-        public static readonly TaxononyItem ValidationError = new TaxononyItem()
+        public static readonly TaxonomyItem ValidationError = new TaxonomyItem()
         {
             SuperClass = Error.TaxonomyPath,
             Class = "validation",
         };
 
-        public static readonly TaxononyItem RecordNotFound = new TaxononyItem()
+        public static readonly TaxonomyItem RecordNotFound = new TaxonomyItem()
         {
             SuperClass = Error.TaxonomyPath,
             Class = "record-not-found",
         };
 
-        public static readonly TaxononyItem TimeoutError = new TaxononyItem()
+        public static readonly TaxonomyItem TimeoutError = new TaxonomyItem()
         {
             SuperClass = Error.TaxonomyPath,
             Class = "timeout",
         };
 
-        public static readonly TaxononyItem ConcurrencyError = new TaxononyItem()
+        public static readonly TaxonomyItem ConcurrencyError = new TaxonomyItem()
         {
             SuperClass = Error.TaxonomyPath,
             Class = "concurrency",
         };
 
-        public static readonly TaxononyItem UpdateAttemptWithOutdatedDataVersionError = new TaxononyItem()
+        public static readonly TaxonomyItem UpdateAttemptWithOutdatedDataVersionError = new TaxonomyItem()
         {
             SuperClass = ConcurrencyError.TaxonomyPath,
             Class = "update-attempt-with-outdated-data-version",
         };
 
-        public static readonly TaxononyItem Warning = new TaxononyItem()
+        public static readonly TaxonomyItem Warning = new TaxonomyItem()
         {
             Class = "warning",
         };

@@ -57,14 +57,14 @@ TaxonomicClassification         // static registry of known taxonomy items
 ├── Warning
 └── Success
 
-BusinessMessage                 // the notification atom
+OutcomeMessage                 // the notification atom
 ├── Canonical: string           // globally unique identifier
 ├── Text: string                // English default text
 └── TaxonomyPath: string        // hierarchical classification
 
-BusinessResponse                // the notification envelope
+OutcomeEnvelope                // the notification envelope
 ├── Canonical: string           // response identity
-├── Message: BusinessMessage    // primary notification
+├── Message: OutcomeMessage    // primary notification
 ├── SecondaryMessages: List     // additional notifications
 ├── Content: object?            // typed payload (e.g., RecordNotFoundContent)
 └── ContentCanonical: string?   // payload type identity
@@ -85,7 +85,7 @@ BusinessResponse                // the notification envelope
            │ classifies
            ▼
 ┌──────────────────────┐
-│   BusinessMessage    │
+│   OutcomeMessage    │
 │                      │
 │  Canonical           │
 │  Text                │
@@ -94,7 +94,7 @@ BusinessResponse                // the notification envelope
            │ contained in
            ▼
 ┌──────────────────────┐
-│   BusinessResponse   │
+│   OutcomeEnvelope   │
 │                      │
 │  Canonical           │
 │  Message             │
@@ -132,7 +132,7 @@ New error types slot into the hierarchy without breaking existing handlers. Fowl
 
 ### 2. Canonical Identity
 
-Each `BusinessMessage` has a globally unique `Canonical`:
+Each `OutcomeMessage` has a globally unique `Canonical`:
 
 ```
 com.company/payroll/error/record-not-found/employee-not-found
@@ -157,15 +157,15 @@ Fowler's notifications are anonymous strings. Changing the English text breaks m
 Fowler's model returns English strings — the text *is* the identity. In this implementation, the `Canonical` itself is the localization identity, so presentation can change without changing message classification or routing:
 
 ```csharp
-BusinessMessage.From(
+OutcomeMessage.From(
     TaxonomicClassification.RecordNotFound,
     "Employee not found",                           // English default
-    "payroll",                                    // organization segment is added by BusinessMessage
+    "payroll",                                    // organization segment is added by OutcomeMessage
     nameof(EmployeeNotFound)
 );
 ```
 
-The same `BusinessMessage` works across languages without changing the canonical or taxonomy. The English text is a fallback, not the identity.
+The same `OutcomeMessage` works across languages without changing the canonical or taxonomy. The English text is a fallback, not the identity.
 
 > **Note:** Localization resolution can use `Canonical` as the lookup key. The resolution infrastructure (e.g., a service mapping canonical values to translated strings per locale) is intentionally left to the consuming application. See *Future Work* below.
 
@@ -201,7 +201,7 @@ Do not use this pattern when:
 
 ### Liabilities
 
-1. **Upfront cost**: Every business outcome needs a `BusinessMessage` with canonical and taxonomy — more ceremony than throwing an exception
+1. **Upfront cost**: Every business outcome needs a `OutcomeMessage` with canonical and taxonomy — more ceremony than throwing an exception
 2. **Taxonomy governance**: The classification tree must be maintained as a shared concern across teams
 3. **Learning curve**: Developers must understand the taxonomy hierarchy and canonical conventions
 4. **String-based matching**: Taxonomy matching relies on string conventions. While `IsOrDescendantOf` provides delimiter-safe matching (preventing `"error/record-not-found-extended"` from falsely matching `"error/record-not-found"`), the taxonomy path strings themselves have no compile-time validation. A typo in a taxonomy class name produces a valid but incorrect path that won't be caught until runtime.
@@ -213,8 +213,8 @@ The pattern enables **environment-aware disclosure control** following OWASP Err
 The core library provides a shared exception message for generic catch-all scenarios:
 
 ```csharp
-// In TaxonomicNotification.CoreBusinessMessages (core library, not domain-specific)
-public static readonly BusinessMessage Exception = BusinessMessage.From(
+// In TaxonomicNotification.CoreOutcomeMessages (core library, not domain-specific)
+public static readonly OutcomeMessage Exception = OutcomeMessage.From(
     TaxonomicClassification.Error,
     "An unexpected error occurred",
     "core",
@@ -224,13 +224,13 @@ public static readonly BusinessMessage Exception = BusinessMessage.From(
 // Canonical: com.company/core/error/exception
 ```
 
-The `BusinessResponse.Exception()` helper captures exception details in `Content` and `ContentCanonical`, following the same pattern as `BusinessResponse.RecordNotFound()`:
+The `OutcomeEnvelope.Exception()` helper captures exception details in `Content` and `ContentCanonical`, following the same pattern as `OutcomeEnvelope.RecordNotFound()`:
 
 ```csharp
 catch (Exception ex)
 {
-    businessResponse = BusinessResponse.Exception(
-        CoreBusinessMessages.Exception, ex);
+    outcomeEnvelope = OutcomeEnvelope.Exception(
+        CoreOutcomeMessages.Exception, ex);
     return false;
 }
 ```
@@ -252,7 +252,7 @@ The `ToActionResult` overload with `IServiceProvider` applies disclosure control
         "stackTrace": "at PayrollService.DeleteEmployee() in PayrollService.cs:line 45...",
         "innerException": "Timeout expired from server 'db-prod-02.internal'"
     },
-    "contentCanonical": "com.company/business-response/content/exception"
+    "contentCanonical": "com.company/outcome-envelope/content/exception"
 }
 ```
 
@@ -278,12 +278,12 @@ The `ToActionResult` overload with `IServiceProvider` applies disclosure control
 
 ## Implementation
 
-### Defining Business Messages (Domain Layer)
+### Defining Outcome Messages (Domain Layer)
 
 ```csharp
-public static class BusinessMessages
+public static class OutcomeMessages
 {
-    public static readonly BusinessMessage EmployeeNotFound = BusinessMessage.From(
+    public static readonly OutcomeMessage EmployeeNotFound = OutcomeMessage.From(
         TaxonomicClassification.RecordNotFound,
         "Employee not found",
         "payroll",
@@ -293,27 +293,47 @@ public static class BusinessMessages
 }
 ```
 
-`BusinessMessage` prepends the shared organization segment (`com.company`) internally, so domain code only supplies the bounded-context portion of the canonical prefix.
+`OutcomeMessage` prepends the organization segment from `CanonicalConfiguration.OrganizationPrefix` (default: `com.company`), so domain code only supplies the bounded-context portion of the canonical prefix.
+
+### Configuring the Organization Canonical Prefix
+
+Configure the process-wide default once at startup:
+
+```csharp
+CanonicalConfiguration.OrganizationPrefix = "com.contoso";
+```
+
+For one-off scenarios, `OutcomeMessage.From(...)` (and `Error`/`Warning`/`Success`) accepts an optional `organizationPrefix` override:
+
+```csharp
+var message = OutcomeMessage.From(
+    TaxonomicClassification.Error,
+    "External provider unavailable",
+    "payroll",
+    "ProviderUnavailable",
+    convertCanonicalSuffixToKebabCase: true,
+    organizationPrefix: "com.partner");
+```
 
 ### Service Layer — Sync (Try Pattern)
 
 ```csharp
 public bool TryDeleteEmployee(
     Guid employeeId,
-    [NotNullWhen(false)] out BusinessResponse? businessResponse)
+    [NotNullWhen(false)] out OutcomeEnvelope? outcomeEnvelope)
 {
     var employee = _dbContext.Employees.FirstOrDefault(e => e.Id == employeeId);
 
     if (employee is null)
     {
-        businessResponse = BusinessResponse.RecordNotFound(
-            BusinessMessages.EmployeeNotFound, "employee", employeeId);
+        outcomeEnvelope = OutcomeEnvelope.RecordNotFound(
+            OutcomeMessages.EmployeeNotFound, "employee", employeeId);
         return false;
     }
 
     // ... perform deletion ...
 
-    businessResponse = null;
+    outcomeEnvelope = null;
     return true;
 }
 ```
@@ -321,7 +341,7 @@ public bool TryDeleteEmployee(
 ### Service Layer — Async (Tuple Pattern)
 
 ```csharp
-public async Task<(bool Success, BusinessResponse? Response)> DeleteEmployeeAsync(
+public async Task<(bool Success, OutcomeEnvelope? Response)> DeleteEmployeeAsync(
     Guid employeeId,
     CancellationToken cancellationToken = default)
 {
@@ -330,8 +350,8 @@ public async Task<(bool Success, BusinessResponse? Response)> DeleteEmployeeAsyn
 
     if (employee is null)
     {
-        return (false, BusinessResponse.RecordNotFound(
-            BusinessMessages.EmployeeNotFound, "employee", employeeId));
+        return (false, OutcomeEnvelope.RecordNotFound(
+            OutcomeMessages.EmployeeNotFound, "employee", employeeId));
     }
 
     // ... perform deletion ...
@@ -342,7 +362,7 @@ public async Task<(bool Success, BusinessResponse? Response)> DeleteEmployeeAsyn
 
 ### Controller Layer — Taxonomy-Driven HTTP Dispatch
 
-The `ToActionResult` extension method (from `TaxonomicNotification.AspNetCore`) maps `BusinessResponse` to HTTP status codes using the taxonomy hierarchy:
+The `ToActionResult` extension method (from `TaxonomicNotification.AspNetCore`) maps `OutcomeEnvelope` to HTTP status codes using the taxonomy hierarchy:
 
 | Taxonomy | HTTP Status |
 |---|---|
@@ -373,7 +393,7 @@ For production deployments, pass `HttpContext.RequestServices` to apply environm
 ```csharp
 public bool TryDeleteEmployee(
     Guid employeeId,
-    [NotNullWhen(true)] out BusinessResponse? businessResponse)
+    [NotNullWhen(true)] out OutcomeEnvelope? outcomeEnvelope)
 {
     var response = _httpClient.DeleteAsync($"api/employees/{employeeId}")
         .GetAwaiter()
@@ -381,20 +401,20 @@ public bool TryDeleteEmployee(
 
     if (response.StatusCode == HttpStatusCode.NotFound)
     {
-        businessResponse = BusinessResponse.RecordNotFound(
-            BusinessMessages.EmployeeNotFound, "employee", employeeId));
+        outcomeEnvelope = OutcomeEnvelope.RecordNotFound(
+            OutcomeMessages.EmployeeNotFound, "employee", employeeId));
         return false;
     }
 
     response.EnsureSuccessStatusCode();
-    businessResponse = null;
+    outcomeEnvelope = null;
     return true;
 }
 ```
 
 ### Testing — Canonical-Based Assertions
 
-The same canonical identity that makes monitoring stable also makes test assertions stable. Tests can compare against shared `BusinessMessages` declarations rather than duplicating literal strings, so a renamed message is caught at compile time rather than silently breaking assertions:
+The same canonical identity that makes monitoring stable also makes test assertions stable. Tests can compare against shared `OutcomeMessages` declarations rather than duplicating literal strings, so a renamed message is caught at compile time rather than silently breaking assertions:
 
 ```csharp
 [Fact]
@@ -405,7 +425,7 @@ public void TryDeleteEmployee_WhenEmployeeDoesNotExist_MessageMatchesEmployeeNot
     Assert.False(success);
 
     // Compare against the shared declaration — not a raw string.
-    Assert.Equal(BusinessMessages.EmployeeNotFound.Canonical, response!.Message.Canonical);
+    Assert.Equal(OutcomeMessages.EmployeeNotFound.Canonical, response!.Message.Canonical);
 }
 ```
 
@@ -431,12 +451,12 @@ See `Payroll/Payroll.Tests/` for working examples using xUnit and EF Core InMemo
 
 ## Design Alternatives
 
-The pattern's return convention — `Task<(bool Success, BusinessResponse? Response)>` for async and `bool TryX([NotNullWhen(false)] out BusinessResponse?)` for sync — was not the first design considered. The journey through alternatives reveals deliberate tradeoffs:
+The pattern's return convention — `Task<(bool Success, OutcomeEnvelope? Response)>` for async and `bool TryX([NotNullWhen(false)] out OutcomeEnvelope?)` for sync — was not the first design considered. The journey through alternatives reveals deliberate tradeoffs:
 
 ### Nullable Return
 
 ```csharp
-public async Task<BusinessResponse?> DeleteEmployeeAsync(Guid employeeId)
+public async Task<OutcomeEnvelope?> DeleteEmployeeAsync(Guid employeeId)
 ```
 
 **Rejected.** `null` means success — but this is ambiguous. A caller who forgets to check for `null` silently swallows errors. The intent of "nothing went wrong" is not self-documenting.
@@ -444,11 +464,11 @@ public async Task<BusinessResponse?> DeleteEmployeeAsync(Guid employeeId)
 ### Success Taxonomy
 
 ```csharp
-public async Task<BusinessResponse> DeleteEmployeeAsync(Guid employeeId)
-// Returns BusinessResponse with Success taxonomy on success
+public async Task<OutcomeEnvelope> DeleteEmployeeAsync(Guid employeeId)
+// Returns OutcomeEnvelope with Success taxonomy on success
 ```
 
-**Rejected.** Every operation must construct a `BusinessMessage` for the happy path, adding ceremony to the most common case. The success taxonomy exists for cases where the caller *needs* structured success metadata (e.g., "payslip processed with warnings"), not as a universal return convention.
+**Rejected.** Every operation must construct a `OutcomeMessage` for the happy path, adding ceremony to the most common case. The success taxonomy exists for cases where the caller *needs* structured success metadata (e.g., "payslip processed with warnings"), not as a universal return convention.
 
 ### Dedicated Result Type
 
@@ -463,7 +483,7 @@ public sealed class OperationResult<T>
 {
     public required bool IsSuccess { get; init; }
     public T? Value { get; init; }
-    public BusinessResponse? Response { get; init; }
+    public OutcomeEnvelope? Response { get; init; }
 }
 ```
 
@@ -482,24 +502,24 @@ For this repository, that tradeoff is too heavy. The tuple and Try-pattern keep 
 ### Tuple (Chosen)
 
 ```csharp
-public async Task<(bool Success, BusinessResponse? Response)> DeleteEmployeeAsync(Guid employeeId)
+public async Task<(bool Success, OutcomeEnvelope? Response)> DeleteEmployeeAsync(Guid employeeId)
 ```
 
-**Chosen.** The boolean is unambiguous (no null-means-success confusion), the `BusinessResponse` is only present on failure (or on success with metadata), and the tuple uses built-in language primitives — no framework dependency. The sync variant (`bool TryX(out BusinessResponse?)`) follows established .NET conventions.
+**Chosen.** The boolean is unambiguous (no null-means-success confusion), the `OutcomeEnvelope` is only present on failure (or on success with metadata), and the tuple uses built-in language primitives — no framework dependency. The sync variant (`bool TryX(out OutcomeEnvelope?)`) follows established .NET conventions.
 
 ---
 
 ## Observability Gains
 
-The pattern provides concrete observability infrastructure through `BusinessResponseLoggingMiddleware` (in the `TaxonomicNotification.AspNetCore` package), which enriches structured logs with taxonomy metadata from response bodies:
+The pattern provides concrete observability infrastructure through `OutcomeEnvelopeLoggingMiddleware` (in the `TaxonomicNotification.AspNetCore` package), which enriches structured logs with taxonomy metadata from response bodies:
 
 ```csharp
 var app = builder.Build();
-app.UseBusinessResponseLogging(); // enrich logs with taxonomy
+app.UseOutcomeEnvelopeLogging(); // enrich logs with taxonomy
 app.MapControllers();
 ```
 
-The middleware inspects JSON responses for `BusinessResponse` structure and adds `BusinessResponse.Canonical`, `BusinessResponse.TaxonomyPath`, and `BusinessResponse.MessageCanonical` to the log scope.
+The middleware inspects JSON responses for `OutcomeEnvelope` structure and adds `OutcomeEnvelope.Canonical`, `OutcomeEnvelope.TaxonomyPath`, and `OutcomeEnvelope.MessageCanonical` to the log scope.
 
 ### Logging & Alerting
 
@@ -548,7 +568,7 @@ This repository is a **demo/reference implementation** of the pattern, not evide
 | Pattern | Relationship |
 |---|---|
 | **Notification** (Fowler) | Foundation — Taxonomic Notification extends it with classification, identity, and localization |
-| **Problem Details** (RFC 9457) | RFC 9457's `type` URI field represents a parallel evolution toward hierarchical error identity — both patterns recognize that errors need stable, machine-parseable identifiers beyond human-readable text. Taxonomic Notification generalizes this to transport-agnostic use (RFC 9457 is HTTP-specific), adds canonical-based localization, and provides a severity hierarchy beyond error (warning, success). In HTTP deployments, the two are complementary: a `BusinessResponse` can be serialized as a Problem Details payload. |
+| **Problem Details** (RFC 9457) | RFC 9457's `type` URI field represents a parallel evolution toward hierarchical error identity — both patterns recognize that errors need stable, machine-parseable identifiers beyond human-readable text. Taxonomic Notification generalizes this to transport-agnostic use (RFC 9457 is HTTP-specific), adds canonical-based localization, and provides a severity hierarchy beyond error (warning, success). In HTTP deployments, the two are complementary: a `OutcomeEnvelope` can be serialized as a Problem Details payload. |
 | **OperationOutcome** (FHIR/HL7) | Similar structure (severity + code + diagnostics). Taxonomic Notification adds canonical identity and localization |
 | **Domain Event** (DDD) | Domain Events publish domain facts that something occurred. Taxonomic Notifications communicate classified operation outcomes returned to a caller, which may represent failure, warning, or structured success metadata. |
 | **Result/Either** (FP) | Algebraic success/failure. Taxonomic Notification adds classification and observability to the failure path |

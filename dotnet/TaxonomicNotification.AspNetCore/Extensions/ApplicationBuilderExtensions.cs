@@ -6,10 +6,10 @@ public static class ApplicationBuilderExtensions
 {
     /// <summary>
     /// Adds middleware that enriches structured logs with taxonomy metadata
-    /// from BusinessResponse payloads in the response body.
+    /// from OutcomeEnvelope payloads in the response body.
     /// </summary>
-    public static IApplicationBuilder UseBusinessResponseLogging(this IApplicationBuilder app)
+    public static IApplicationBuilder UseOutcomeEnvelopeLogging(this IApplicationBuilder app)
     {
-        return app.UseMiddleware<BusinessResponseLoggingMiddleware>();
+        return app.UseMiddleware<OutcomeEnvelopeLoggingMiddleware>();
     }
 }

@@ -12,8 +12,8 @@ namespace Domain.Payroll.Tests.Services;
 /// Instead of:
 ///   Assert.Equal("com.company/payroll/error/record-not-found/employee-not-found", response.Message.Canonical);
 ///
-/// Tests compare against the shared BusinessMessages declaration:
-///   Assert.Equal(BusinessMessages.EmployeeNotFound.Canonical, response.Message.Canonical);
+/// Tests compare against the shared OutcomeMessages declaration:
+///   Assert.Equal(OutcomeMessages.EmployeeNotFound.Canonical, response.Message.Canonical);
 ///
 /// This means a rename or re-canonical of a message is caught at compile time,
 /// and assertions remain accurate without touching test code.
@@ -50,7 +50,7 @@ public class PayrollServiceTests
             new DateOnly(2025, 1, 31));
 
         // Canonical identity: compare against the shared declaration, not a raw string.
-        Assert.Equal(BusinessMessages.EmployeeNotFound.Canonical, response!.Message.Canonical);
+        Assert.Equal(OutcomeMessages.EmployeeNotFound.Canonical, response!.Message.Canonical);
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class PayrollServiceTests
         var (success, response) = await _service.ProcessPayslipAsync(employeeId, periodStart, periodEnd);
 
         Assert.False(success);
-        Assert.Equal(BusinessMessages.DuplicatePayslip.Canonical, response!.Message.Canonical);
+        Assert.Equal(OutcomeMessages.DuplicatePayslip.Canonical, response!.Message.Canonical);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class PayrollServiceTests
 
         Assert.True(success);
         Assert.NotNull(response);
-        Assert.Equal(BusinessMessages.PayslipProcessed.Canonical, response.Message.Canonical);
+        Assert.Equal(OutcomeMessages.PayslipProcessed.Canonical, response.Message.Canonical);
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class PayrollServiceTests
 
         Assert.Contains(
             response!.SecondaryMessages,
-            m => m.Canonical == BusinessMessages.SalaryBelowMinimumWage.Canonical);
+            m => m.Canonical == OutcomeMessages.SalaryBelowMinimumWage.Canonical);
     }
 
     // --- TryProcessPayslip ---
@@ -148,6 +148,6 @@ public class PayrollServiceTests
             new DateOnly(2025, 1, 31),
             out var response);
 
-        Assert.Equal(BusinessMessages.EmployeeNotFound.Canonical, response!.Message.Canonical);
+        Assert.Equal(OutcomeMessages.EmployeeNotFound.Canonical, response!.Message.Canonical);
     }
 }

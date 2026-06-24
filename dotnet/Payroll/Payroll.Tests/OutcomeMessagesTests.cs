@@ -11,7 +11,7 @@ namespace Domain.Payroll.Tests;
 /// tests derive expectations from the shared taxonomy objects — so assertions stay valid
 /// even if a taxonomy segment changes in one place.
 /// </summary>
-public class BusinessMessagesTests
+public class OutcomeMessagesTests
 {
     // --- Taxonomy classification ---
 
@@ -20,7 +20,7 @@ public class BusinessMessagesTests
     {
         Assert.True(
             TaxonomicClassification.RecordNotFound.IsOrDescendantOf(
-                BusinessMessages.EmployeeNotFound.TaxonomyPath));
+                OutcomeMessages.EmployeeNotFound.TaxonomyPath));
     }
 
     [Fact]
@@ -28,7 +28,7 @@ public class BusinessMessagesTests
     {
         Assert.True(
             TaxonomicClassification.RecordNotFound.IsOrDescendantOf(
-                BusinessMessages.PayslipNotFound.TaxonomyPath));
+                OutcomeMessages.PayslipNotFound.TaxonomyPath));
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public class BusinessMessagesTests
     {
         Assert.True(
             TaxonomicClassification.ValidationError.IsOrDescendantOf(
-                BusinessMessages.PayPeriodAlreadyClosed.TaxonomyPath));
+                OutcomeMessages.PayPeriodAlreadyClosed.TaxonomyPath));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class BusinessMessagesTests
     {
         Assert.True(
             TaxonomicClassification.ValidationError.IsOrDescendantOf(
-                BusinessMessages.DuplicatePayslip.TaxonomyPath));
+                OutcomeMessages.DuplicatePayslip.TaxonomyPath));
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public class BusinessMessagesTests
     {
         Assert.True(
             TaxonomicClassification.Warning.IsOrDescendantOf(
-                BusinessMessages.SalaryBelowMinimumWage.TaxonomyPath));
+                OutcomeMessages.SalaryBelowMinimumWage.TaxonomyPath));
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class BusinessMessagesTests
     {
         Assert.True(
             TaxonomicClassification.Success.IsOrDescendantOf(
-                BusinessMessages.PayslipProcessed.TaxonomyPath));
+                OutcomeMessages.PayslipProcessed.TaxonomyPath));
     }
 
     // --- Canonical identity uniqueness ---
@@ -70,12 +70,12 @@ public class BusinessMessagesTests
     {
         var canonicals = new[]
         {
-            BusinessMessages.EmployeeNotFound.Canonical,
-            BusinessMessages.PayslipNotFound.Canonical,
-            BusinessMessages.PayPeriodAlreadyClosed.Canonical,
-            BusinessMessages.DuplicatePayslip.Canonical,
-            BusinessMessages.SalaryBelowMinimumWage.Canonical,
-            BusinessMessages.PayslipProcessed.Canonical,
+            OutcomeMessages.EmployeeNotFound.Canonical,
+            OutcomeMessages.PayslipNotFound.Canonical,
+            OutcomeMessages.PayPeriodAlreadyClosed.Canonical,
+            OutcomeMessages.DuplicatePayslip.Canonical,
+            OutcomeMessages.SalaryBelowMinimumWage.Canonical,
+            OutcomeMessages.PayslipProcessed.Canonical,
         };
 
         Assert.Equal(canonicals.Length, canonicals.Distinct().Count());

@@ -2,26 +2,24 @@ using System.Text.RegularExpressions;
 
 namespace TaxonomicNotification
 {
-	public partial class BusinessMessage
+	public partial class OutcomeMessage
 	{
-		public const string OrganizationCanonicalPrefix = "com.company";
-
 		public string Canonical { get; set; } = null!;
 
 		public string Text { get; set; } = null!;
 
 		public string TaxonomyPath { get; set; } = null!;
 
-		private BusinessMessage() { }
+		private OutcomeMessage() { }
 
-		public static BusinessMessage From(TaxononyItem taxonomy, string canonical, string englishText)
+		public static OutcomeMessage From(TaxonomyItem taxonomy, string canonical, string englishText)
 		{
 			ArgumentNullException.ThrowIfNull(taxonomy);
 
 			if (string.IsNullOrEmpty(taxonomy.Class))
 				throw new ArgumentException("Taxonomy must have a non-empty Class.", nameof(taxonomy));
 
-			return new BusinessMessage()
+			return new OutcomeMessage()
 			{
 				TaxonomyPath = taxonomy.TaxonomyPath,
 				Canonical = canonical,
@@ -30,15 +28,22 @@ namespace TaxonomicNotification
 		}
 
 		/// <summary>
-		/// Creates a BusinessMessage instance with the specified parameters.
+		/// Creates a OutcomeMessage instance with the specified parameters.
 		/// </summary>
 		/// <param name="taxonomy"></param>
 		/// <param name="englishText"></param>
 		/// <param name="contextCanonicalPrefix">bounded-context prefix to be added after the organization prefix, always following a kebab case format</param>
 		/// <param name="canonicalSuffix">suffix to be added, always following a kebab case format</param>
 		/// <param name="convertCanonicalSuffixToKebabCase">indicates whether the canonical suffix should be converted to kebab case</param>
+		/// <param name="organizationPrefix">optional organization prefix override for this call; when omitted, <see cref="CanonicalConfiguration.OrganizationPrefix"/> is used</param>
 		/// <returns></returns>
-		public static BusinessMessage From(TaxononyItem taxonomy, string englishText, string contextCanonicalPrefix, string canonicalSuffix, bool convertCanonicalSuffixToKebabCase = true)
+		public static OutcomeMessage From(
+			TaxonomyItem taxonomy,
+			string englishText,
+			string contextCanonicalPrefix,
+			string canonicalSuffix,
+			bool convertCanonicalSuffixToKebabCase = true,
+			string? organizationPrefix = null)
 		{
 			ArgumentNullException.ThrowIfNull(taxonomy);
 
@@ -50,11 +55,12 @@ namespace TaxonomicNotification
 				throw new ArgumentException("Context canonical prefix must be provided.", nameof(contextCanonicalPrefix));
 
 			canonicalSuffix = convertCanonicalSuffixToKebabCase ? PascalToKebabCase(canonicalSuffix) : canonicalSuffix;
+			var orgPrefix = organizationPrefix ?? CanonicalConfiguration.OrganizationPrefix;
 
-			return new BusinessMessage()
+			return new OutcomeMessage()
 			{
 				TaxonomyPath = taxonomy.TaxonomyPath,
-				Canonical = $"{OrganizationCanonicalPrefix}/{contextCanonicalPrefix}/{taxonomy.TaxonomyPath}/{canonicalSuffix}",
+				Canonical = $"{orgPrefix}/{contextCanonicalPrefix}/{taxonomy.TaxonomyPath}/{canonicalSuffix}",
 				Text = englishText,
 			};
 
@@ -68,34 +74,52 @@ namespace TaxonomicNotification
 			}
 		}
 
-		public static BusinessMessage Error(string englishText, string contextCanonicalPrefix, string canonicalSuffix, bool convertCanonicalSuffixToKebabCase = true)
+		public static OutcomeMessage Error(
+			string englishText,
+			string contextCanonicalPrefix,
+			string canonicalSuffix,
+			bool convertCanonicalSuffixToKebabCase = true,
+			string? organizationPrefix = null)
 		{
 			return From(
 				TaxonomicClassification.Error,
 				englishText,
 				contextCanonicalPrefix,
 				canonicalSuffix,
-				convertCanonicalSuffixToKebabCase);
+				convertCanonicalSuffixToKebabCase,
+				organizationPrefix);
 		}
 
-		public static BusinessMessage Warning(string englishText, string contextCanonicalPrefix, string canonicalSuffix, bool convertCanonicalSuffixToKebabCase = true)
+		public static OutcomeMessage Warning(
+			string englishText,
+			string contextCanonicalPrefix,
+			string canonicalSuffix,
+			bool convertCanonicalSuffixToKebabCase = true,
+			string? organizationPrefix = null)
 		{
 			return From(
 				TaxonomicClassification.Warning,
 				englishText,
 				contextCanonicalPrefix,
 				canonicalSuffix,
-				convertCanonicalSuffixToKebabCase);
+				convertCanonicalSuffixToKebabCase,
+				organizationPrefix);
 		}
 
-		public static BusinessMessage Success(string englishText, string contextCanonicalPrefix, string canonicalSuffix, bool convertCanonicalSuffixToKebabCase = true)
+		public static OutcomeMessage Success(
+			string englishText,
+			string contextCanonicalPrefix,
+			string canonicalSuffix,
+			bool convertCanonicalSuffixToKebabCase = true,
+			string? organizationPrefix = null)
 		{
 			return From(
 				TaxonomicClassification.Success,
 				englishText,
 				contextCanonicalPrefix,
 				canonicalSuffix,
-				convertCanonicalSuffixToKebabCase);
+				convertCanonicalSuffixToKebabCase,
+				organizationPrefix);
 		}
 
         [GeneratedRegex("(?<!^)([A-Z][a-z]|(?<=[a-z])[A-Z0-9])", RegexOptions.Compiled)]
