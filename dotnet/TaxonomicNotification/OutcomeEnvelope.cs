@@ -22,6 +22,7 @@ public sealed class OutcomeEnvelope
 
     private static readonly JsonSerializerOptions DefaultWebJsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly IReadOnlyList<OutcomeMessage> EmptyMessages = Array.AsReadOnly(Array.Empty<OutcomeMessage>());
+    private static readonly IReadOnlyList<FieldMessage> EmptyFieldMessages = Array.AsReadOnly(Array.Empty<FieldMessage>());
     private static readonly ConcurrentDictionary<Type, string?> ContentCanonicalSuffixCache = new();
 
     /// <summary>
@@ -35,7 +36,7 @@ public sealed class OutcomeEnvelope
     public OutcomeMessage Message { get; }
 
     /// <summary>
-    /// Gets the immutable list of secondary outcome messages (e.g., warnings or additional outcomes).
+    /// Gets the immutable list of secondary outcome messages (e.g., warnings or deduplicated field outcomes).
     /// </summary>
     public IReadOnlyList<OutcomeMessage> SecondaryMessages { get; }
 
@@ -49,6 +50,16 @@ public sealed class OutcomeEnvelope
     /// Gets the canonical identifier describing <see cref="Content"/>, or <see langword="null"/> when <see cref="Content"/> is <see langword="null"/>.
     /// </summary>
     public string? ContentCanonical { get; }
+
+    /// <summary>
+    /// Gets the field-attributed messages when <see cref="Content"/> is <see cref="FieldMessagesContent"/>;
+    /// otherwise returns an empty list.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<FieldMessage> FieldMessages =>
+        TryGetContent<FieldMessagesContent>(out var fieldMessagesContent)
+            ? fieldMessagesContent.Fields
+            : EmptyFieldMessages;
 
     /// <summary>
     /// Initializes a new instance of <see cref="OutcomeEnvelope"/>.
@@ -291,6 +302,79 @@ public sealed class OutcomeEnvelope
     }
 
     /// <summary>
+    /// Creates a field-attributed validation <see cref="OutcomeEnvelope"/> using <see cref="CoreOutcomeMessages.ValidationError"/> as the primary message.
+    /// Distinct field messages are automatically deduplicated into <see cref="SecondaryMessages"/>.
+    /// </summary>
+    public static OutcomeEnvelope WithFieldMessages(
+        IEnumerable<FieldMessage> fields,
+        IEnumerable<OutcomeMessage>? secondaryMessages = null)
+    {
+        return WithFieldMessages(CoreOutcomeMessages.ValidationError, fields, secondaryMessages);
+    }
+
+    /// <summary>
+    /// Creates a field-attributed <see cref="OutcomeEnvelope"/> with an explicit primary message.
+    /// Distinct field messages (excluding duplicates of <paramref name="outcomeMessage"/>) are automatically deduplicated into <see cref="SecondaryMessages"/>.
+    /// Any error-descendant field or secondary message requires an error-descendant primary message.
+    /// </summary>
+    public static OutcomeEnvelope WithFieldMessages(
+        OutcomeMessage outcomeMessage,
+        IEnumerable<FieldMessage> fields,
+        IEnumerable<OutcomeMessage>? secondaryMessages = null)
+    {
+        ArgumentNullException.ThrowIfNull(outcomeMessage);
+        ArgumentNullException.ThrowIfNull(fields);
+
+        var fieldList = fields as IReadOnlyList<FieldMessage> ?? fields.ToArray();
+        var content = new FieldMessagesContent(fieldList);
+
+        var mergedSecondary = new List<OutcomeMessage>();
+        var seenCanonicals = new HashSet<string>(StringComparer.Ordinal)
+        {
+            outcomeMessage.Canonical,
+        };
+
+        if (secondaryMessages is not null)
+        {
+            foreach (var secondary in secondaryMessages)
+            {
+                if (secondary is null)
+                {
+                    throw new ArgumentException("Secondary messages cannot contain null entries.", nameof(secondaryMessages));
+                }
+
+                if (seenCanonicals.Add(secondary.Canonical))
+                {
+                    mergedSecondary.Add(secondary);
+                }
+            }
+        }
+
+        foreach (var field in content.Fields)
+        {
+            if (TaxonomicClassification.Error.IsOrDescendantOf(field.Message.TaxonomyPath)
+                && !TaxonomicClassification.Error.IsOrDescendantOf(outcomeMessage.TaxonomyPath))
+            {
+                throw new ArgumentException(
+                    $"Field message '{field.Message.Canonical}' has error taxonomy '{field.Message.TaxonomyPath}', which requires an error-descendant primary message instead of '{outcomeMessage.TaxonomyPath}'.",
+                    nameof(fields));
+            }
+
+            if (seenCanonicals.Add(field.Message.Canonical))
+            {
+                mergedSecondary.Add(field.Message);
+            }
+        }
+
+        return new OutcomeEnvelope(
+            DefaultCanonical,
+            outcomeMessage,
+            mergedSecondary.AsReadOnly(),
+            content,
+            FieldMessagesContent.Canonical);
+    }
+
+    /// <summary>
     /// Attempts to extract <see cref="Content"/> as <typeparamref name="T"/>, supporting both
     /// in-process strongly typed instances and deserialized <see cref="JsonElement"/> payloads.
     /// </summary>
@@ -325,6 +409,80 @@ public sealed class OutcomeEnvelope
         }
 
         return TryGetContentCore(expectedContentCanonical, out content, jsonOptions);
+    }
+
+    /// <summary>
+    /// Searches <see cref="Message"/>, <see cref="SecondaryMessages"/>, and <see cref="FieldMessages"/>
+    /// for the first message matching the specified canonical identifier.
+    /// </summary>
+    /// <param name="canonical">The canonical identifier to locate.</param>
+    /// <returns>The first matching <see cref="OutcomeMessage"/>, or <see langword="null"/> if not found.</returns>
+    public OutcomeMessage? FindMessage(string? canonical)
+    {
+        if (string.IsNullOrWhiteSpace(canonical))
+        {
+            return null;
+        }
+
+        if (string.Equals(Message.Canonical, canonical, StringComparison.Ordinal))
+        {
+            return Message;
+        }
+
+        foreach (var secondary in SecondaryMessages)
+        {
+            if (string.Equals(secondary.Canonical, canonical, StringComparison.Ordinal))
+            {
+                return secondary;
+            }
+        }
+
+        foreach (var field in FieldMessages)
+        {
+            if (string.Equals(field.Message.Canonical, canonical, StringComparison.Ordinal))
+            {
+                return field.Message;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Searches <see cref="Message"/>, <see cref="SecondaryMessages"/>, and <see cref="FieldMessages"/>
+    /// for the first message matching or descending from the specified <paramref name="taxonomy"/>.
+    /// </summary>
+    /// <param name="taxonomy">The taxonomy classification to match.</param>
+    /// <returns>The first matching <see cref="OutcomeMessage"/>, or <see langword="null"/> if not found.</returns>
+    public OutcomeMessage? FindMessage(TaxonomyItem? taxonomy)
+    {
+        if (taxonomy is null)
+        {
+            return null;
+        }
+
+        if (taxonomy.IsOrDescendantOf(Message.TaxonomyPath))
+        {
+            return Message;
+        }
+
+        foreach (var secondary in SecondaryMessages)
+        {
+            if (taxonomy.IsOrDescendantOf(secondary.TaxonomyPath))
+            {
+                return secondary;
+            }
+        }
+
+        foreach (var field in FieldMessages)
+        {
+            if (taxonomy.IsOrDescendantOf(field.Message.TaxonomyPath))
+            {
+                return field.Message;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
