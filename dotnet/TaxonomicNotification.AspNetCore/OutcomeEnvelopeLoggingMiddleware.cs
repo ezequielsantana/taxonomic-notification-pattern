@@ -1,78 +1,113 @@
-using System.Text.Json;
+using System.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using TaxonomicNotification.Content;
 
 namespace TaxonomicNotification.AspNetCore;
 
-public class OutcomeEnvelopeLoggingMiddleware
+/// <summary>
+/// Zero-buffering middleware that reads the pre-redaction <see cref="OutcomeEnvelope"/> recorded in
+/// <see cref="HttpContext.Items"/> by <c>ToActionResult</c> or <c>ToResult</c>, enriching structured logs
+/// (including unredacted <see cref="ExceptionContent"/> at <see cref="LogLevel.Error"/>) and optionally
+/// tagging <see cref="Activity.Current"/> with low-cardinality taxonomy metadata.
+/// </summary>
+public sealed class OutcomeEnvelopeLoggingMiddleware
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-    };
-
     private readonly RequestDelegate _next;
     private readonly ILogger<OutcomeEnvelopeLoggingMiddleware> _logger;
+    private readonly OutcomeHttpOptions _options;
 
-    public OutcomeEnvelopeLoggingMiddleware(RequestDelegate next, ILogger<OutcomeEnvelopeLoggingMiddleware> logger)
+    /// <summary>
+    /// Initializes a new instance of <see cref="OutcomeEnvelopeLoggingMiddleware"/>.
+    /// </summary>
+    /// <param name="next">The next middleware in the pipeline.</param>
+    /// <param name="logger">The structured logger.</param>
+    /// <param name="options">Optional HTTP/telemetry configuration.</param>
+    public OutcomeEnvelopeLoggingMiddleware(
+        RequestDelegate next,
+        ILogger<OutcomeEnvelopeLoggingMiddleware> logger,
+        IOptions<OutcomeHttpOptions>? options = null)
     {
-        _next = next;
-        _logger = logger;
+        _next = next ?? throw new ArgumentNullException(nameof(next));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _options = options?.Value ?? new OutcomeHttpOptions();
     }
 
+    /// <summary>
+    /// Invokes the middleware without buffering the HTTP response stream.
+    /// </summary>
+    /// <param name="context">The current HTTP context.</param>
     public async Task InvokeAsync(HttpContext context)
     {
-        var originalBodyStream = context.Response.Body;
-
-        using var memoryStream = new MemoryStream();
-        context.Response.Body = memoryStream;
-
         await _next(context);
 
-        memoryStream.Seek(0, SeekOrigin.Begin);
-
-        if (context.Response.ContentType?.Contains("application/json", StringComparison.OrdinalIgnoreCase) == true)
+        if (!context.TryGetOutcomeEnvelope(out var envelope))
         {
-            try
-            {
-                var response = await JsonSerializer.DeserializeAsync<OutcomeEnvelopeDto>(memoryStream, JsonOptions);
-
-                if (response?.Canonical is not null && response.Message?.TaxonomyPath is not null)
-                {
-                    using (_logger.BeginScope(new Dictionary<string, object>
-                    {
-                        ["OutcomeEnvelope.Canonical"] = response.Canonical,
-                        ["OutcomeEnvelope.TaxonomyPath"] = response.Message.TaxonomyPath,
-                        ["OutcomeEnvelope.MessageCanonical"] = response.Message.Canonical ?? "",
-                    }))
-                    {
-                        _logger.LogInformation(
-                            "Outcome envelope: {TaxonomyPath} — {MessageCanonical}",
-                            response.Message.TaxonomyPath,
-                            response.Message.Canonical);
-                    }
-                }
-            }
-            catch (JsonException)
-            {
-                // Response body is not an OutcomeEnvelope — no enrichment needed
-            }
-
-            memoryStream.Seek(0, SeekOrigin.Begin);
+            return;
         }
 
-        await memoryStream.CopyToAsync(originalBodyStream);
-    }
+        if (_options.EnableActivityTagging && Activity.Current is { } activity)
+        {
+            activity.SetTag("outcome.taxonomy", envelope.Message.TaxonomyPath);
+            activity.SetTag("outcome.canonical", envelope.Message.Canonical);
 
-    private sealed class OutcomeEnvelopeDto
-    {
-        public string? Canonical { get; set; }
-        public OutcomeMessageDto? Message { get; set; }
-    }
+            if (!string.IsNullOrEmpty(envelope.Message.BoundedContext))
+            {
+                activity.SetTag("outcome.bounded_context", envelope.Message.BoundedContext);
+            }
+        }
 
-    private sealed class OutcomeMessageDto
-    {
-        public string? Canonical { get; set; }
-        public string? TaxonomyPath { get; set; }
+        var scopeState = new Dictionary<string, object?>
+        {
+            ["OutcomeEnvelope.Canonical"] = envelope.Canonical,
+            ["OutcomeEnvelope.TaxonomyPath"] = envelope.Message.TaxonomyPath,
+            ["OutcomeEnvelope.MessageCanonical"] = envelope.Message.Canonical,
+            ["OutcomeEnvelope.BoundedContext"] = envelope.Message.BoundedContext ?? string.Empty,
+            ["OutcomeEnvelope.ContentCanonical"] = envelope.ContentCanonical ?? string.Empty,
+            ["OutcomeEnvelope.SecondaryMessageCount"] = envelope.SecondaryMessages.Count,
+        };
+
+        using (_logger.BeginScope(scopeState))
+        {
+            if (envelope.TryGetContent<ExceptionContent>(out var exceptionContent))
+            {
+                _logger.LogError(
+                    "Outcome envelope exception: {TaxonomyPath} — {MessageCanonical} | {ExceptionType}: {ExceptionMessage} | InnerException: {InnerException} | StackTrace: {StackTrace}",
+                    envelope.Message.TaxonomyPath,
+                    envelope.Message.Canonical,
+                    exceptionContent.ExceptionType,
+                    exceptionContent.ExceptionMessage,
+                    exceptionContent.InnerException,
+                    exceptionContent.StackTrace);
+                return;
+            }
+
+            if (TaxonomicClassification.UnexpectedError.IsOrDescendantOf(envelope.Message.TaxonomyPath))
+            {
+                _logger.LogError(
+                    "Outcome envelope unexpected error: {TaxonomyPath} — {MessageCanonical} (SecondaryMessages: {SecondaryMessageCount})",
+                    envelope.Message.TaxonomyPath,
+                    envelope.Message.Canonical,
+                    envelope.SecondaryMessages.Count);
+                return;
+            }
+
+            if (TaxonomicClassification.Warning.IsOrDescendantOf(envelope.Message.TaxonomyPath))
+            {
+                _logger.LogWarning(
+                    "Outcome envelope warning: {TaxonomyPath} — {MessageCanonical} (SecondaryMessages: {SecondaryMessageCount})",
+                    envelope.Message.TaxonomyPath,
+                    envelope.Message.Canonical,
+                    envelope.SecondaryMessages.Count);
+                return;
+            }
+
+            _logger.LogInformation(
+                "Outcome envelope: {TaxonomyPath} — {MessageCanonical} (SecondaryMessages: {SecondaryMessageCount})",
+                envelope.Message.TaxonomyPath,
+                envelope.Message.Canonical,
+                envelope.SecondaryMessages.Count);
+        }
     }
 }

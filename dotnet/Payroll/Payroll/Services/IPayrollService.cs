@@ -22,4 +22,9 @@ public interface IPayrollService
         DateOnly payPeriodStart,
         DateOnly payPeriodEnd,
         [NotNullWhen(false)] out OutcomeEnvelope? outcomeEnvelope);
+
+    Task<(bool Success, OutcomeEnvelope? Response)> ApprovePayslipAsync(
+        Guid payslipId,
+        string callerRole,
+        CancellationToken cancellationToken = default);
 }

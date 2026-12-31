@@ -63,21 +63,47 @@ public class OutcomeMessagesTests
                 OutcomeMessages.PayslipProcessed.TaxonomyPath));
     }
 
-    // --- Canonical identity uniqueness ---
+    [Fact]
+    public void PayPeriodEndBeforeStart_Taxonomy_IsValidationError()
+    {
+        Assert.True(
+            TaxonomicClassification.ValidationError.IsOrDescendantOf(
+                OutcomeMessages.PayPeriodEndBeforeStart.TaxonomyPath));
+    }
 
     [Fact]
-    public void AllMessages_HaveDistinctCanonicals()
+    public void PayslipApprovalForbidden_Taxonomy_IsForbidden()
     {
-        var canonicals = new[]
+        Assert.True(
+            TaxonomicClassification.Forbidden.IsOrDescendantOf(
+                OutcomeMessages.PayslipApprovalForbidden.TaxonomyPath));
+    }
+
+    // --- Canonical identity uniqueness & bounded context ---
+
+    [Fact]
+    public void AllMessages_HaveDistinctTaxonomyFirstCanonicals_AndPayrollBoundedContext()
+    {
+        var messages = new[]
         {
-            OutcomeMessages.EmployeeNotFound.Canonical,
-            OutcomeMessages.PayslipNotFound.Canonical,
-            OutcomeMessages.PayPeriodAlreadyClosed.Canonical,
-            OutcomeMessages.DuplicatePayslip.Canonical,
-            OutcomeMessages.SalaryBelowMinimumWage.Canonical,
-            OutcomeMessages.PayslipProcessed.Canonical,
+            OutcomeMessages.EmployeeNotFound,
+            OutcomeMessages.PayslipNotFound,
+            OutcomeMessages.PayPeriodAlreadyClosed,
+            OutcomeMessages.PayPeriodEndBeforeStart,
+            OutcomeMessages.DuplicatePayslip,
+            OutcomeMessages.PayslipApprovalForbidden,
+            OutcomeMessages.SalaryBelowMinimumWage,
+            OutcomeMessages.PayslipProcessed,
         };
 
-        Assert.Equal(canonicals.Length, canonicals.Distinct().Count());
+        Assert.Equal(messages.Length, messages.Select(m => m.Canonical).Distinct().Count());
+        Assert.All(messages, m =>
+        {
+            Assert.Equal(OutcomeMessages.BoundedContext, m.BoundedContext);
+            Assert.StartsWith(
+                $"{CanonicalConfiguration.OrganizationPrefix}/{m.TaxonomyPath}/{OutcomeMessages.BoundedContext}/",
+                m.Canonical,
+                StringComparison.Ordinal);
+        });
     }
 }

@@ -1,6 +1,8 @@
+using System.Text.Json;
 using Domain.Payroll.Services;
 using Domain.Payroll.Tests.TestSupport;
 using TaxonomicNotification;
+using TaxonomicNotification.Content;
 using Xunit;
 
 namespace Domain.Payroll.Tests.Services;
@@ -149,5 +151,75 @@ public class PayrollServiceTests
             out var response);
 
         Assert.Equal(OutcomeMessages.EmployeeNotFound.Canonical, response!.Message.Canonical);
+    }
+
+    // --- Field-attributed outcomes & Forbidden ---
+
+    [Fact]
+    public async Task ProcessPayslipAsync_WhenPayPeriodEndBeforeStart_ReturnsFieldValidationError()
+    {
+        var (success, response) = await _service.ProcessPayslipAsync(
+            Guid.NewGuid(),
+            new DateOnly(2025, 2, 1),
+            new DateOnly(2025, 1, 15));
+
+        Assert.False(success);
+        Assert.NotNull(response);
+        Assert.Equal(CoreOutcomeMessages.ValidationError.Canonical, response.Message.Canonical);
+        var field = Assert.Single(response.FieldMessages);
+        Assert.Equal("payPeriodEnd", field.FieldId);
+        Assert.Equal(OutcomeMessages.PayPeriodEndBeforeStart, field.Message);
+        Assert.Contains(response.SecondaryMessages, m => m == OutcomeMessages.PayPeriodEndBeforeStart);
+    }
+
+    [Fact]
+    public async Task ProcessPayslipAsync_WhenSalaryBelowMinimum_IncludesFieldAttributedWarning()
+    {
+        var employeeId = await _service.CreateEmployeeAsync("Test", "Dev", salary: 20000m);
+
+        var (success, response) = await _service.ProcessPayslipAsync(
+            employeeId,
+            new DateOnly(2025, 1, 1),
+            new DateOnly(2025, 1, 31));
+
+        Assert.True(success);
+        Assert.NotNull(response);
+        var field = Assert.Single(response.FieldMessages);
+        Assert.Equal("salary", field.FieldId);
+        Assert.Equal(OutcomeMessages.SalaryBelowMinimumWage, field.Message);
+    }
+
+    [Fact]
+    public async Task ApprovePayslipAsync_WhenCallerIsNotManager_ReturnsForbiddenWithMetadata()
+    {
+        var (success, response) = await _service.ApprovePayslipAsync(Guid.NewGuid(), "Employee");
+
+        Assert.False(success);
+        Assert.NotNull(response);
+        Assert.Equal(OutcomeMessages.PayslipApprovalForbidden, response.Message);
+        Assert.True(response.TryGetContent<ForbiddenContent>(out var content));
+        Assert.Equal("payslip", content.Resource);
+        Assert.Equal("approve", content.Action);
+        Assert.Equal("payroll:approve", content.RequiredPermission);
+    }
+
+    [Fact]
+    public async Task HttpClientDeserialization_RoundTripsOutcomeEnvelopeAndTypedContent()
+    {
+        var missingId = Guid.NewGuid();
+        var (_, response) = await _service.ProcessPayslipAsync(
+            missingId,
+            new DateOnly(2025, 1, 1),
+            new DateOnly(2025, 1, 31));
+
+        var webOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var wireJson = JsonSerializer.Serialize(response!, webOptions);
+        var deserialized = JsonSerializer.Deserialize<OutcomeEnvelope>(wireJson, webOptions);
+
+        Assert.NotNull(deserialized);
+        Assert.Equal(OutcomeMessages.EmployeeNotFound, deserialized.Message);
+        Assert.True(deserialized.TryGetContent<RecordNotFoundContent>(out var content));
+        Assert.Equal("employee", content.RecordType);
+        Assert.Equal(missingId.ToString(), content.RecordId);
     }
 }

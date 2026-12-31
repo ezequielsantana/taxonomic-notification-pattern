@@ -43,31 +43,39 @@ The Taxonomic Notification pattern addresses all four by introducing three struc
 ### Participants
 
 ```
-TaxonomyItem
-├── SuperClass: string          // parent classification (e.g., "error")
+TaxonomyItem                    // immutable, value-equal taxonomy node
+├── SuperClass: string?         // parent classification (e.g., "error")
 ├── Class: string               // this classification (e.g., "record-not-found")
 └── TaxonomyPath: string        // computed: "error/record-not-found"
 
-TaxonomicClassification         // static registry of known taxonomy items
+TaxonomicClassification         // static registry of foundation taxonomy items
 ├── Error
-├── ValidationError             // → error/validation
-├── RecordNotFound              // → error/record-not-found
-├── TimeoutError                // → error/timeout
-├── ConcurrencyError            // → error/concurrency
+│   ├── ValidationError         // → error/validation
+│   ├── RecordNotFound          // → error/record-not-found
+│   ├── TimeoutError            // → error/timeout
+│   ├── ConcurrencyError        // → error/concurrency
+│   │   └── UpdateAttemptWithOutdatedDataVersionError
+│   ├── Unauthorized            // → error/unauthorized
+│   ├── Forbidden               // → error/forbidden
+│   └── UnexpectedError         // → error/unexpected
 ├── Warning
 └── Success
 
-OutcomeMessage                 // the notification atom
-├── Canonical: string           // globally unique identifier
+OutcomeMessage                  // immutable notification atom
+├── Canonical: string           // taxonomy-first globally unique identifier
 ├── Text: string                // English default text
-└── TaxonomyPath: string        // hierarchical classification
+├── TaxonomyPath: string        // hierarchical classification
+└── BoundedContext: string?     // owning bounded context metadata
 
-OutcomeEnvelope                // the notification envelope
-├── Canonical: string           // response identity
-├── Message: OutcomeMessage    // primary notification
-├── SecondaryMessages: List     // additional notifications
-├── Content: object?            // typed payload (e.g., RecordNotFoundContent)
-└── ContentCanonical: string?   // payload type identity
+OutcomeEnvelope                 // immutable notification envelope
+├── Canonical: string           // response identity ("outcome-envelope")
+├── Message: OutcomeMessage     // primary notification
+├── SecondaryMessages: IReadOnlyList<OutcomeMessage>
+├── Content: object?            // typed payload (RecordNotFoundContent, ForbiddenContent, ExceptionContent, FieldMessagesContent)
+├── ContentCanonical: string?   // payload type identity
+├── FieldMessages               // convenience view when Content is FieldMessagesContent
+├── TryGetContent<T>()          // unified in-process & JSON-deserialized content accessor
+└── FindMessage(...)            // lookup across primary, secondary, and field messages
 ```
 
 ### Class Diagram
@@ -76,20 +84,20 @@ OutcomeEnvelope                // the notification envelope
 ┌─────────────────────────┐          ┌─────────────────────────┐
 │   TaxonomyItem          │          │ TaxonomicClassification │
 │                         │          │   (static registry)     │
-│  SuperClass             │◄─────────│  Error                  │
+│  SuperClass             │◄─────────│  Error / Unexpected     │
 │  Class                  │          │  RecordNotFound         │
-│  TaxonomyPath (computed)│          │  ValidationError        │
-└──────────┬──────────────┘          │  Warning                │
-           │                         │  Success                │
-           │                         └─────────────────────────┘
-           │ classifies
-           ▼
+│  TaxonomyPath           │          │  ValidationError        │
+└──────────┬──────────────┘          │  ConcurrencyError       │
+           │                         │  Unauthorized/Forbidden │
+           │ classifies              │  Warning / Success      │
+           ▼                         └─────────────────────────┘
 ┌──────────────────────┐
 │   OutcomeMessage     │
 │                      │
 │  Canonical           │
 │  Text                │
 │  TaxonomyPath        │
+│  BoundedContext      │
 └──────────┬───────────┘
            │ contained in
            ▼
@@ -117,37 +125,40 @@ error
 ├── validation
 ├── record-not-found
 ├── timeout
-└── concurrency
-    └── update-attempt-with-outdated-data-version
+├── concurrency
+│   └── update-attempt-with-outdated-data-version
+├── unauthorized
+├── forbidden
+└── unexpected
 warning
 success
 ```
 
-Callers match at any granularity using `IsOrDescendantOf`, which ensures delimiter-safe matching (exact match or `/`-delimited descendant):
+Callers match at any granularity using `IsOrDescendantOf`, which ensures null-safe, delimiter-safe matching (exact match or `/`-delimited descendant):
 - `TaxonomicClassification.Error.IsOrDescendantOf(taxonomyPath)` — catches all errors
 - `TaxonomicClassification.RecordNotFound.IsOrDescendantOf(taxonomyPath)` — catches a specific subtree
 - `TaxonomicClassification.ConcurrencyError.IsOrDescendantOf(taxonomyPath)` — catches all concurrency issues
 
-New error types slot into the hierarchy without breaking existing handlers. Fowler's model requires the caller to inspect each error individually.
+New error types slot into the hierarchy via `new TaxonomyItem("my-child", TaxonomicClassification.Error)` without breaking existing handlers. Fowler's model requires the caller to inspect each error individually.
 
 ### 2. Canonical Identity
 
-Each `OutcomeMessage` has a globally unique `Canonical`:
+Each `OutcomeMessage` has a globally unique, **taxonomy-first** `Canonical`:
 
 ```
-com.company/payroll/error/record-not-found/employee-not-found
+com.company/error/record-not-found/payroll/employee-not-found
 ```
 
-Canonical structure:
+Canonical structure (`{org}/{taxonomyPath}/{boundedContext}/{suffix}`):
 - `com.company` → organization segment shared across domains
-- `payroll` → bounded-context segment
-- `error/record-not-found` → taxonomy path
+- `error/record-not-found` → taxonomy path (enables uniform prefix-matching across all domains and `core`)
+- `payroll` → bounded-context segment (also exposed on `OutcomeMessage.BoundedContext`)
 - `employee-not-found` → specific message case
 
 This canonical is:
 - **Machine-parseable** across services (in-process and HTTP)
+- **Prefix-matchable across domains** — alert or aggregate on `com.company/error/concurrency/` across every bounded context, including `core`
 - **Stable** — survives text changes, translations, and refactoring
-- **Routable** — tells you exactly which organization, which bounded context, which taxonomy, which specific case
 - **Deployment-agnostic** — identical whether the call is in-process or over HTTP
 
 Fowler's notifications are anonymous strings. Changing the English text breaks monitoring.
@@ -208,46 +219,46 @@ Do not use this pattern when:
 
 ### Security & Disclosure Control
 
-The pattern enables **environment-aware disclosure control** following OWASP Error Handling Principles. Exception details are captured in `Content` for logging and development environments, then stripped from production HTTP responses by `ToActionResult`:
+The pattern enables **fail-closed, immutable, environment-aware disclosure control** following OWASP Error Handling Principles. Exception details are captured in `TaxonomicNotification.Content.ExceptionContent` for logging and allow-listed development environments, then stripped from HTTP responses by `OutcomeDisclosureControl` (returning a new redacted envelope via `WithoutContent()` without mutating the original).
 
-The core library provides a shared exception message for generic catch-all scenarios:
+The core library provides shared `CoreOutcomeMessages` covering the full foundation taxonomy using uniform `{org}/{taxonomyPath}/core/{suffix}` canonicals:
 
 ```csharp
-// In TaxonomicNotification.CoreOutcomeMessages (core library, not domain-specific)
+// In TaxonomicNotification.CoreOutcomeMessages
 public static readonly OutcomeMessage Exception = OutcomeMessage.From(
-    TaxonomicClassification.Error,
+    TaxonomicClassification.UnexpectedError,
     "An unexpected error occurred",
     "core",
-    nameof(Exception),
-    true
+    nameof(Exception)
 );
-// Canonical: com.company/core/error/exception
+// Canonical: com.company/error/unexpected/core/exception
 ```
 
-The `OutcomeEnvelope.Exception()` helper captures exception details in `Content` and `ContentCanonical`, following the same pattern as `OutcomeEnvelope.RecordNotFound()`:
+The `OutcomeEnvelope.Exception()` factory captures exception details in `ExceptionContent` (using `Type.FullName ?? Type.Name` and nullable `StackTrace`):
 
 ```csharp
 catch (Exception ex)
 {
-    outcomeEnvelope = OutcomeEnvelope.Exception(
-        CoreOutcomeMessages.Exception, ex);
+    outcomeEnvelope = OutcomeEnvelope.Exception(ex);
     return false;
 }
 ```
 
-The `ToActionResult` overload with `IServiceProvider` applies disclosure control: in production, exception content is stripped from the HTTP response. Full details remain available in structured logs via `ILogger`/middleware:
+Both `ControllerBase.ToActionResult` (MVC) and `OutcomeEnvelope.ToResult` (Minimal API) stash the **pre-redaction** envelope in `HttpContext.Items` before applying fail-closed disclosure control. Only explicitly allow-listed environments (default: `Development` only, configurable via `OutcomeHttpOptions.AllowedExceptionDisclosureEnvironments`) receive `ExceptionContent` over HTTP — unknown or custom environments (`UAT`, `Canary`, `Prod-EU`, or missing `IHostEnvironment`) are redacted automatically. Meanwhile, `OutcomeEnvelopeLoggingMiddleware` reads the pre-redaction envelope from `HttpContext.Items` with zero response-body buffering and logs the full exception diagnostics at `LogError`:
 
-**Logged response (all environments via ILogger/middleware):**
+**Logged envelope (all environments via `OutcomeEnvelopeLoggingMiddleware`):**
 ```json
 {
-    "canonical": "com.company/core/error/exception",
+    "canonical": "outcome-envelope",
     "message": {
-        "canonical": "com.company/core/error/exception",
+        "canonical": "com.company/error/unexpected/core/exception",
         "text": "An unexpected error occurred",
-        "taxonomyPath": "error"
+        "taxonomyPath": "error/unexpected",
+        "boundedContext": "core"
     },
+    "secondaryMessages": [],
     "content": {
-        "exceptionType": "SqlException",
+        "exceptionType": "Microsoft.Data.SqlClient.SqlException",
         "exceptionMessage": "Connection timeout expired",
         "stackTrace": "at PayrollService.DeleteEmployee() in PayrollService.cs:line 45...",
         "innerException": "Timeout expired from server 'db-prod-02.internal'"
@@ -256,23 +267,25 @@ The `ToActionResult` overload with `IServiceProvider` applies disclosure control
 }
 ```
 
-**HTTP response (development/staging):** same as logged — full exception details included for debugging.
+**HTTP response (allow-listed `Development`):** same as logged — full exception details included for debugging.
 
-**HTTP response (production):**
+**HTTP response (all other environments — fail-closed):**
 ```json
 {
-    "canonical": "com.company/core/error/exception",
+    "canonical": "outcome-envelope",
     "message": {
-        "canonical": "com.company/core/error/exception",
+        "canonical": "com.company/error/unexpected/core/exception",
         "text": "An unexpected error occurred",
-        "taxonomyPath": "error"
+        "taxonomyPath": "error/unexpected",
+        "boundedContext": "core"
     },
+    "secondaryMessages": [],
     "content": null,
     "contentCanonical": null
 }
 ```
 
-**Benefit**: Developers get rich debugging signals in lower environments and logs. Infrastructure secrets never appear in production HTTP responses.
+**Benefit**: Developers get rich debugging signals in `Development` and structured logs across all environments, while infrastructure secrets never leak over HTTP in `Production`, `Staging`, or custom environments.
 
 ---
 
@@ -283,17 +296,19 @@ The `ToActionResult` overload with `IServiceProvider` applies disclosure control
 ```csharp
 public static class OutcomeMessages
 {
+    public const string BoundedContext = "payroll";
+
     public static readonly OutcomeMessage EmployeeNotFound = OutcomeMessage.From(
         TaxonomicClassification.RecordNotFound,
         "Employee not found",
-        "payroll",
-        nameof(EmployeeNotFound),
-        true
+        BoundedContext,
+        nameof(EmployeeNotFound)
     );
 }
+// Canonical: com.company/error/record-not-found/payroll/employee-not-found
 ```
 
-`OutcomeMessage` prepends the organization segment internally (see *Canonical Prefix Configuration* below), so domain code only supplies the bounded-context portion of the canonical prefix.
+`OutcomeMessage` prepends the organization segment and taxonomy path internally (see *Canonical Prefix Configuration* below), so domain code only supplies the bounded context and suffix.
 
 ### Canonical Prefix Configuration
 
@@ -314,8 +329,30 @@ var message = OutcomeMessage.From(
     "ProviderUnavailable",
     convertCanonicalSuffixToKebabCase: true,
     organizationPrefix: "com.partner");
-// Canonical: com.partner/payroll/error/provider-unavailable
+// Canonical: com.partner/error/payroll/provider-unavailable
 ```
+
+### Field-Attributed Outcomes
+
+Use `OutcomeEnvelope.WithFieldMessages` and `TaxonomicNotification.Content.FieldMessage` to attach classified outcomes to specific fields, nested paths (e.g., `"deductions[0].amount"`), or entity-level items (`FieldMessage.ForEntity(...)`, `FieldId == ""`):
+
+```csharp
+// 422 Unprocessable Entity — field validation errors
+var validationEnvelope = OutcomeEnvelope.WithFieldMessages(
+[
+    new FieldMessage("payPeriodEnd", OutcomeMessages.PayPeriodEndBeforeStart),
+    new FieldMessage("amount", OutcomeMessages.NegativeDeduction, path: "deductions[0].amount"),
+]);
+
+// 200 OK — success with field-attributed warning
+var warningEnvelope = OutcomeEnvelope.WithFieldMessages(
+    OutcomeMessages.PayslipProcessed,
+    [new FieldMessage("salary", OutcomeMessages.SalaryBelowMinimumWage)]);
+```
+
+- Distinct field messages are automatically deduplicated into `SecondaryMessages` (preserving order and excluding duplicates of `Message`).
+- Any `error`-descendant field or secondary message requires an `error`-descendant primary `Message`; warnings are allowed under `success`, `warning`, or `error`.
+- `FieldMessage` intentionally never echoes submitted user input values.
 
 ### Service Layer — Sync (Try Pattern)
 
@@ -362,55 +399,95 @@ public async Task<(bool Success, OutcomeEnvelope? Response)> DeleteEmployeeAsync
 }
 ```
 
-### Controller Layer — Taxonomy-Driven HTTP Dispatch
+### HTTP Layer — Unified Taxonomy-Driven Dispatch (MVC & Minimal API)
 
-The `ToActionResult` extension method (from `TaxonomicNotification.AspNetCore`) maps `OutcomeEnvelope` to HTTP status codes using the taxonomy hierarchy:
+`OutcomeHttpStatusMapper` maps `OutcomeEnvelope` to HTTP status codes consistently across MVC (`ControllerBase.ToActionResult`) and Minimal APIs (`OutcomeEnvelope.ToResult`), evaluating DI-configured `OutcomeHttpOptions` custom rules (most-specific `TaxonomyPath` first) before built-in defaults:
 
 | Taxonomy | HTTP Status |
 |---|---|
 | `RecordNotFound` (or descendant) | 404 Not Found |
 | `ConcurrencyError` (or descendant) | 409 Conflict |
-| `Success` (or descendant) | 200 OK |
-| Any other `Error` | 422 Unprocessable Entity |
+| `Unauthorized` (or descendant) | 401 Unauthorized |
+| `Forbidden` (or descendant) | 403 Forbidden |
+| `TimeoutError` (or descendant) | 504 Gateway Timeout |
+| `UnexpectedError` (or descendant) | 500 Internal Server Error |
+| `Success` / `Warning` (or descendant) | 200 OK |
+| Any other `Error` / fallback | 422 Unprocessable Entity |
 
-Under the hood, `ToActionResult` uses `IsOrDescendantOf` for delimiter-safe matching — no string manipulation in controller code.
+Register options via `AddTaxonomicNotification` when customizing status rules or allowed disclosure environments:
 
 ```csharp
-[HttpDelete("{id:guid}")]
-public IActionResult Delete(Guid id)
+builder.Services.AddTaxonomicNotification(options =>
 {
-    var success = _payrollService.TryDeleteEmployee(id, out var response);
+    options.Map(CustomTaxonomies.RateLimited, StatusCodes.Status429TooManyRequests);
+});
+```
 
-    if (success)
-        return Ok();
+**MVC Controller** (route all envelope responses — including `200 OK` with warnings — through `ToActionResult` so logging middleware observes them):
 
-    return this.ToActionResult(response!);
+```csharp
+[HttpPost("employees/{employeeId:guid}/payslips")]
+public async Task<IActionResult> ProcessPayslip(Guid employeeId, [FromBody] ProcessPayslipRequest request, CancellationToken ct)
+{
+    var (success, response) = await _payrollService.ProcessPayslipAsync(
+        employeeId, request.PayPeriodStart, request.PayPeriodEnd, ct);
+
+    if (response is not null)
+        return this.ToActionResult(response);
+
+    return success ? Ok() : UnprocessableEntity();
 }
 ```
 
-For production deployments, pass `HttpContext.RequestServices` to apply environment-aware disclosure control — see *Security & Disclosure Control* above.
-
-### HTTP Client Layer — Transport Mapping
+**Minimal API** (`ToResult()` automatically resolves `HttpContext.RequestServices` on execution):
 
 ```csharp
-public bool TryDeleteEmployee(
+app.MapPost("/api/minimal/payroll/employees/{employeeId:guid}/payslips", async (
     Guid employeeId,
-    [NotNullWhen(true)] out OutcomeEnvelope? outcomeEnvelope)
+    ProcessPayslipRequest request,
+    IPayrollService payrollService,
+    CancellationToken ct) =>
 {
-    var response = _httpClient.DeleteAsync($"api/employees/{employeeId}")
-        .GetAwaiter()
-        .GetResult();
+    var (success, response) = await payrollService.ProcessPayslipAsync(
+        employeeId, request.PayPeriodStart, request.PayPeriodEnd, ct);
 
-    if (response.StatusCode == HttpStatusCode.NotFound)
+    return response is not null ? response.ToResult() : Results.Ok();
+});
+```
+
+### HTTP Client Layer — Transport Round-Tripping
+
+All core types (`TaxonomyItem`, `OutcomeMessage`, `OutcomeEnvelope`, and `TaxonomicNotification.Content.*`) support `System.Text.Json` round-tripping with `[JsonConstructor]`, and `TryGetContent<T>()` works identically for both in-process instances and deserialized `JsonElement` payloads:
+
+```csharp
+private static readonly JsonSerializerOptions WebJsonOptions = new(JsonSerializerDefaults.Web);
+
+public async Task<(bool Success, OutcomeEnvelope? Response)> ProcessPayslipAsync(
+    Guid employeeId,
+    DateOnly payPeriodStart,
+    DateOnly payPeriodEnd,
+    CancellationToken cancellationToken = default)
+{
+    var httpResponse = await _httpClient.PostAsJsonAsync(
+        $"api/payroll/employees/{employeeId}/payslips",
+        new { payPeriodStart, payPeriodEnd },
+        cancellationToken);
+
+    if (httpResponse.IsSuccessStatusCode)
     {
-        outcomeEnvelope = OutcomeEnvelope.RecordNotFound(
-            OutcomeMessages.EmployeeNotFound, "employee", employeeId));
-        return false;
+        var envelope = httpResponse.Content.Headers.ContentLength > 0
+            ? await httpResponse.Content.ReadFromJsonAsync<OutcomeEnvelope>(WebJsonOptions, cancellationToken)
+            : null;
+        return (true, envelope);
     }
 
-    response.EnsureSuccessStatusCode();
-    outcomeEnvelope = null;
-    return true;
+    var errorEnvelope = await httpResponse.Content.ReadFromJsonAsync<OutcomeEnvelope>(WebJsonOptions, cancellationToken);
+    if (errorEnvelope is not null && errorEnvelope.TryGetContent<RecordNotFoundContent>(out var notFound))
+    {
+        // Typed access to notFound.RecordType and notFound.RecordId over HTTP
+    }
+
+    return (false, errorEnvelope);
 }
 ```
 
@@ -447,43 +524,47 @@ public void TryDeleteEmployee_WhenEmployeeDoesNotExist_TaxonomyIsRecordNotFound(
 }
 ```
 
-See `Payroll/Payroll.Tests/` for working examples using xUnit and EF Core InMemory.
-
----
-
-## Design Alternatives
-
-The pattern's return convention — `Task<(bool Success, OutcomeEnvelope? Response)>` for async and `bool TryX([NotNullWhen(false)] out OutcomeEnvelope?)` for sync — was not the first design considered. The journey through alternatives reveals deliberate tradeoffs:
-
-### Nullable Return
+See `Payroll/Payroll.zero-buffering observability infrastructure through `OutcomeEnvelopeLoggingMiddleware` (in the `TaxonomicNotification.AspNetCore` package), which reads the pre-redaction `OutcomeEnvelope` stashed in `HttpContext.Items` by `ToActionResult` or `ToResult`:
 
 ```csharp
-public async Task<OutcomeEnvelope?> DeleteEmployeeAsync(Guid employeeId)
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddTaxonomicNotification();
+
+var app = builder.Build();
+app.UseOutcomeEnvelopeLogging(); // zero-buffering structured logging + optional Activity tags
+app.MapControllers();
 ```
 
-**Rejected.** `null` means success — but this is ambiguous. A caller who forgets to check for `null` silently swallows errors. The intent of "nothing went wrong" is not self-documenting.
+Without buffering response streams into memory, the middleware enriches the log scope with `OutcomeEnvelope.Canonical`, `OutcomeEnvelope.TaxonomyPath`, `OutcomeEnvelope.MessageCanonical`, `OutcomeEnvelope.BoundedContext`, `OutcomeEnvelope.ContentCanonical`, and `OutcomeEnvelope.SecondaryMessageCount`, logs unredacted `ExceptionContent` at `LogError` even when stripped from HTTP responses, logs warnings at `LogWarning`, and optionally attaches low-cardinality tags (`outcome.taxonomy`, `outcome.canonical`, `outcome.bounded_context`) to `System.Diagnostics.Activity.Current`.
 
-### Success Taxonomy
+### Logging & Alerting
 
-```csharp
-public async Task<OutcomeEnvelope> DeleteEmployeeAsync(Guid employeeId)
-// Returns OutcomeEnvelope with Success taxonomy on success
 ```
+// Fowler: flat string, requires parsing
+"Employee not found"
 
-**Rejected.** Every operation must construct a `OutcomeMessage` for the happy path, adding ceremony to the most common case. The success taxonomy exists for cases where the caller *needs* structured success metadata (e.g., "payslip processed with warnings"), not as a universal return convention.
-
-### Dedicated Result Type
-
-```csharp
-public async Task<OperationResult<T>> DeleteEmployeeAsync(Guid employeeId)
-```
-
-**Rejected.** A dedicated wrapper would likely look something like this:
-
-```csharp
-public sealed class OperationResult<T>
+// Taxonomic Notification: structured, filterable
 {
-    public required bool IsSuccess { get; init; }
+    "canonical": "com.company/error/record-not-found/payroll/employee-not-found",
+    "taxonomyPath": "error/record-not-found",
+    "boundedContext": "payroll",
+    "text": "Employee not found"
+}
+```
+
+Alert on `TaxonomicClassification.ConcurrencyError.IsOrDescendantOf(taxonomyPath)` — or prefix-match `com.company/error/concurrency/` — across every service without knowing the specific error messages.
+
+### Metrics & Dashboards
+
+The taxonomy hierarchy maps directly to metric dimensions:
+- Count of `error/*` per service per hour → error rate
+- Count of `error/record-not-found/*` → data consistency issues
+- Count of `error/concurrency/*` → contention hotspots
+- Count of `warning/*` → degradation trends
+
+### Cross-Service Tracing
+
+The same `com.company/error/record-not-found/payroll
     public T? Value { get; init; }
     public OutcomeEnvelope? Response { get; init; }
 }
@@ -566,7 +647,7 @@ This repository is a **demo/reference implementation** of the pattern, not evide
 ---
 
 ## Related Patterns
-
+supports multiple secondary/field-attributed messages, and covers non-error outcomes (`warning`, `success`). Because converting an `OutcomeEnvelope` into a flat `ProblemDetails` object loses secondary classifications, bounded-context metadata, and structured content contracts, this library intentionally does not ship a lossy `ToProblemDetails` adapter
 | Pattern | Relationship |
 |---|---|
 | **Notification** (Fowler) | Foundation — Taxonomic Notification extends it with classification, identity, and localization |

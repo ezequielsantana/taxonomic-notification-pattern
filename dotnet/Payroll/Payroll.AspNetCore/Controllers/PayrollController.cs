@@ -41,12 +41,31 @@ public class PayrollController : ControllerBase
             request.PayPeriodEnd,
             cancellationToken);
 
-        if (success)
+        if (response is not null)
         {
-            return response is not null ? Ok(response) : Ok();
+            return this.ToActionResult(response);
         }
 
-        return this.ToActionResult(response!);
+        return success ? Ok() : UnprocessableEntity();
+    }
+
+    [HttpPost("payslips/{payslipId:guid}/approve")]
+    public async Task<IActionResult> ApprovePayslip(
+        Guid payslipId,
+        [FromHeader(Name = "X-Caller-Role")] string? callerRole,
+        CancellationToken cancellationToken)
+    {
+        var (success, response) = await _payrollService.ApprovePayslipAsync(
+            payslipId,
+            callerRole ?? string.Empty,
+            cancellationToken);
+
+        if (response is not null)
+        {
+            return this.ToActionResult(response);
+        }
+
+        return success ? Ok() : UnprocessableEntity();
     }
 
     public sealed record CreateEmployeeRequest(string Name, string Position, decimal Salary);
