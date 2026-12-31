@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using TaxonomicNotification.Content;
 
 namespace TaxonomicNotification.AspNetCore.Extensions;
 
@@ -43,7 +44,7 @@ public static class ControllerBaseExtensions
     /// internals (database names, stack traces, configuration) in production, but should provide
     /// rich debugging information in non-production environments.
     ///
-    /// Exception content (ContentCanonical = <see cref="OutcomeEnvelope.ExceptionContent.Canonical"/>) is stripped
+    /// Exception content (ContentCanonical = <see cref="ExceptionContent.Canonical"/>) is stripped
     /// from production HTTP responses. Full details remain available in logs via ILogger/middleware.
     /// </remarks>
     public static IActionResult ToActionResult(
@@ -56,7 +57,7 @@ public static class ControllerBaseExtensions
         // In production, apply disclosure control: strip exception details from HTTP response
         if (environment.IsProduction())
         {
-            ApplyDisclosureControl(response);
+            response = ApplyDisclosureControl(response);
         }
 
         var taxonomyPath = response.Message.TaxonomyPath;
@@ -75,16 +76,18 @@ public static class ControllerBaseExtensions
 
     /// <summary>
     /// Applies disclosure control to a <see cref="OutcomeEnvelope"/> for production.
-    /// Removes exception details (Content and ContentCanonical) from HTTP responses
+    /// Returns a redacted copy without exception details (Content and ContentCanonical)
     /// when the content represents exception diagnostics.
     /// Full details remain available in structured logs via ILogger/middleware.
     /// </summary>
-    private static void ApplyDisclosureControl(OutcomeEnvelope response)
+    private static OutcomeEnvelope ApplyDisclosureControl(OutcomeEnvelope response)
     {
-        if (response.ContentCanonical == OutcomeEnvelope.ExceptionContent.Canonical)
+        if (response.Content is ExceptionContent
+            || response.ContentCanonical == ExceptionContent.Canonical)
         {
-            response.Content = null;
-            response.ContentCanonical = null;
+            return response.WithoutContent();
         }
+
+        return response;
     }
 }
